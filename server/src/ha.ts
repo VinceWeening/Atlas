@@ -1,3 +1,4 @@
+import { garminUit, type GarminState } from './garmin.js';
 import { type Energie, energieUit, kiesMeters, middernacht } from './energie.js';
 
 // Koppeling met Home Assistant via de REST-API. Atlas vraagt zelf op welke ruimtes, lampen, camera's en scènes er zijn,
@@ -392,6 +393,11 @@ export class HomeAssistant {
   }
 
   /** Stroom, gas, opwek en het klimaat per ruimte. */
+  async garmin() {
+    const states = await (await this.vraag('/api/states')).json() as GarminState[];
+    return garminUit(states);
+  }
+
   async energie(): Promise<Energie> {
     const [toestanden, ruimtes] = await Promise.all([
       this.vraag('/api/states').then((a) => a.json() as Promise<Toestand[]>),

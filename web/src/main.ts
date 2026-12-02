@@ -10,6 +10,7 @@ import { maakApparaten, maakCameras } from './paginas';
 import { meldFout, post } from './melding';
 import { begroeting, startGlans } from './glans';
 import { tekenLucht } from './lucht';
+import { laadGarmin } from './garmin';
 import { laadEnergie } from './energie';
 import { kanSpraak, startOpdracht } from './opdracht';
 import { maakIndelen } from './indelen';
@@ -700,7 +701,7 @@ const THUIS: [string, string[]][] = [
 ];
 const OVERZICHT: [string, string[]][] = [
   ['kolom-dag', ['vandaag', 'mail', 'belangrijk', 'dagstart']],
-  ['kolom-huis', ['camera', 'tijdlijn', 'energie', 'kamer', 'favorieten', 'dock']],
+  ['kolom-huis', ['camera', 'tijdlijn', 'garmin', 'energie', 'kamer', 'favorieten', 'dock']],
 ];
 function zetBlokken(overzicht: boolean) {
   const blok = (id: string) => (id === 'dock' ? $('dock') : document.querySelector<HTMLElement>(`.stage [data-blok="${id}"]:not(.dock-deel)`)!);
@@ -1551,6 +1552,8 @@ setInterval(() => document.visibilityState === 'visible' && laadTijdlijn(), 60_0
 laadVertrek();
 setInterval(() => document.visibilityState === 'visible' && laadVertrek(), 120_000);
 laadEnergie();
+laadGarmin();
+setInterval(() => document.visibilityState === 'visible' && staat.inst?.blokken.garmin !== false && laadGarmin(), 60_000);
 setInterval(() => document.visibilityState === 'visible' && staat.inst?.blokken.energie !== false && laadEnergie(), 30_000);
 setInterval(() => document.visibilityState === 'visible' && laadMedia(), 5_000);
 // Als app op de telefoon: de schil bewaren voor snel openen. Werkt alleen via https (Tailscale) of localhost.

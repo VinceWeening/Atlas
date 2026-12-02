@@ -1092,3 +1092,7 @@ input::placeholder, textarea::placeholder { color: var(--zacht); opacity: 1; }
   .app.rustig .kolom { gap: 18px; }
   .inst-details { padding-inline: 10px; }
 }
+
+.garmin-metingen { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; margin:20px 0; }
+.garmin-metingen dt { font-size:12px; opacity:.75; margin-bottom:5px; }
+.garmin-metingen dd { margin:0; font-size:18px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }

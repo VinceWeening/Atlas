@@ -216,3 +216,10 @@ Camera’s hebben een groot geselecteerd beeld en een camerakeuze. Het hele bron
 De verbindingsknop opent Koppelingen. Een storing toont dat gegevens tijdelijk verouderd kunnen zijn. Bij een echt aangesloten huis toont een ongekoppelde Google-agenda een koppelactie; voorbeeldafspraken en voorbeeldmail worden dan ook niet aan de vertrekhulp of de AI gegeven. Een installatie zonder koppelingen blijft een herkenbare demo.
 
 `npm test` bevat ook integratietests voor echte/demo/onbekende gegevens en tests voor toetsenbordfocus bij verversen, zonder echte diensten of apparaten te bedienen.
+
+
+### Garmin: Sport & herstel
+
+Koppel Garmin Connect in Home Assistant (community-integratie van cyberjunky). Atlas leest alleen stappen, stappendoel, Body Battery, rusthartslag, gemiddelde stress, slaapscore, slaapduur en laatste synchronisatie via de bestaande HA-koppeling. Er is geen afzonderlijk Garmin-wachtwoord in Atlas nodig. De standaard entiteitsnamen `sensor.garmin_connect_*` worden gebruikt; aangepaste namen of meerdere Garmin-accounts worden nog niet ondersteund.
+
+De kaart staat onder Mijn dag → Huis en kan via het tandwiel afzonderlijk uit. Synchroniseer het horloge met Garmin Connect; Home Assistant haalt standaard elke vijf minuten op, Atlas controleert elke minuut. Dit zijn geen live hartslagmetingen. Na zes uur zonder horlogesynchronisatie verschijnt een verouderingsmelding. Ontbrekende metingen en een slaapduur van nul tonen 'Nog geen gegevens'. Er worden geen gezondheidsgegevens aan de AI-context toegevoegd.
