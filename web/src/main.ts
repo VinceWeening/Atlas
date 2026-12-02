@@ -16,6 +16,7 @@ import { maakFilmZoeken } from './films';
 import { maakTvBediening } from './tv';
 import { maakBriefing, briefingTekst } from './briefing';
 import { dimtNu, icoon, icoonVoor, maakTegel, soortVan, staatTekst, type TegelApparaat } from './tegels';
+import { metVerwachting, verwacht, type Verwachting } from './verwacht';
 
 // Atlas in de Glas-vormgeving: vier tabbladen (Vandaag, Huis, Camera's, Media), een briefing in gewone taal en tegels
 // zoals in een home-app. De lucht achter alles is de lucht van nu.
@@ -84,6 +85,8 @@ const staat = {
   bezig: new Set<string>(),
   /** Scènes die net gestart zijn; die lichten even op. */
   gestart: new Set<string>(),
+  /** Wat net bediend is en nog niet door Home Assistant bevestigd. */
+  verwacht: new Map<string, Verwachting>(),
   bewerken: false,
 };
 
@@ -186,6 +189,7 @@ async function schakel(a: Apparaat) {
   tekenTegels();
   try {
     await post(`/api/apparaat/${encodeURIComponent(a.id)}`, { aan: nieuw });
+    if (!start) verwacht(staat.verwacht, a.id, nieuw);
   } catch (fout) {
     console.error('Bedienen mislukt', fout);
     meldFout(`${a.naam} reageert niet`);
@@ -193,7 +197,13 @@ async function schakel(a: Apparaat) {
   }
   staat.bezig.delete(a.id);
   tekenTegels();
+  herlaadNaBedienen();
+}
+
+/** Home Assistant meldt een nieuwe stand vaak pas na een seconde of twee: kort daarna nog eens kijken. */
+function herlaadNaBedienen() {
   setTimeout(() => { void laadApparaten(); void laadHuis(); }, 700);
+  setTimeout(() => void laadApparaten(), 2_500);
 }
 
 async function dim(a: Apparaat, helderheid: number) {
@@ -205,6 +215,7 @@ async function dim(a: Apparaat, helderheid: number) {
   tekenTegels();
   try {
     await post(`/api/lamp/${encodeURIComponent(a.id)}`, helderheid > 0 ? { helderheid } : { aan: false });
+    verwacht(staat.verwacht, a.id, helderheid > 0, helderheid);
   } catch (fout) {
     console.error('Dimmen mislukt', fout);
     meldFout(`${a.naam} reageert niet`);
@@ -213,17 +224,21 @@ async function dim(a: Apparaat, helderheid: number) {
   }
   staat.bezig.delete(a.id);
   tekenTegels();
-  setTimeout(() => void laadApparaten(), 600);
+  herlaadNaBedienen();
 }
 
 function tegel(a: Apparaat, extra: { plek?: string; bewerk?: Parameters<typeof maakTegel>[1]['bewerk'] } = {}) {
+  // Elke 5 seconden komen er nieuwe apparaten binnen, maar een tegel wordt alleen opnieuw getekend als er iets veranderd
+  // is. Pak daarom bij tikken of vegen het apparaat van nu; anders gaat de wijziging naar een oude kopie en springt de
+  // tegel terug naar uit, terwijl de lamp al brandt.
+  const nu = () => vind(a.id) ?? a;
   return maakTegel(a, {
     plek: extra.plek,
     bezig: staat.bezig.has(a.id),
     gestart: staat.gestart.has(a.id),
-    schakel: () => void schakel(a),
-    dim: a.soort === 'light' ? (n) => void dim(a, n) : undefined,
-    details: () => openDetails(a),
+    schakel: () => void schakel(nu()),
+    dim: a.soort === 'light' ? (n) => void dim(nu(), n) : undefined,
+    details: () => openDetails(nu()),
     bewerk: extra.bewerk,
   });
 }
@@ -455,10 +470,11 @@ $('alles-uit').addEventListener('click', async () => {
   await Promise.all(aan.map((l) => post(`/api/apparaat/${encodeURIComponent(l.id)}`, { aan: false }).catch(() => mislukt.push(l))));
   if (mislukt.length) meldFout(`${mislukt.length} ${mislukt.length === 1 ? 'lamp reageerde' : 'lampen reageerden'} niet`);
   const gelukt = aan.filter((l) => !mislukt.includes(l));
+  for (const l of gelukt) verwacht(staat.verwacht, l.id, false);
   if (gelukt.length) {
     toonActie(`${gelukt.length} ${gelukt.length === 1 ? 'lamp' : 'lampen'} uit`, 'Ongedaan maken', async () => {
-      await Promise.all(gelukt.map((l) => post(`/api/apparaat/${encodeURIComponent(l.id)}`, { aan: true }).catch(() => undefined)));
-      setTimeout(() => void laadApparaten(), 600);
+      await Promise.all(gelukt.map((l) => post(`/api/apparaat/${encodeURIComponent(l.id)}`, { aan: true }).then(() => verwacht(staat.verwacht, l.id, true), () => staat.verwacht.delete(l.id))));
+      herlaadNaBedienen();
     });
   }
   setTimeout(() => { void laadApparaten(); void laadHuis(); }, 700);
@@ -500,10 +516,10 @@ function openDetails(a: Apparaat) {
     if (a.bediening === 'start') {
       const start = maak('button', 'knop', 'Nu starten');
       start.type = 'button';
-      start.addEventListener('click', () => void schakel(a));
+      start.addEventListener('click', () => void schakel(vind(a.id) ?? a));
       rij.append(start);
     } else {
-      const s = schakelaar(`${a.naam} aan`, !!a.aan, () => void schakel(a));
+      const s = schakelaar(`${a.naam} aan`, !!a.aan, () => void schakel(vind(a.id) ?? a));
       // Warm betekent in Atlas altijd: hier brandt licht.
       if (a.soort === 'light') s.classList.add('warm');
       rij.append(s);
@@ -659,9 +675,9 @@ async function laadApparaten() {
     const antwoord = await fetch('/api/apparaten', { signal: AbortSignal.timeout(12_000) });
     if (!antwoord.ok) throw new Error(`Server gaf ${antwoord.status}`);
     const data = (await antwoord.json()) as { ruimtes: Ruimte[]; overig: Apparaat[] };
-    // Wat net bediend wordt, houdt even zijn nieuwe stand; anders springt een tegel terug.
+    // Wat net bediend wordt, houdt zijn nieuwe stand tot Home Assistant die bevestigt; anders springt een tegel terug.
     const bezig = new Map(alleApparaten().filter((a) => staat.bezig.has(a.id)).map((a) => [a.id, a]));
-    const pas = (a: Apparaat) => bezig.get(a.id) ?? a;
+    const pas = (a: Apparaat) => bezig.get(a.id) ?? metVerwachting(a, staat.verwacht);
     staat.ruimtes = data.ruimtes.map((r) => ({ ...r, apparaten: r.apparaten.map(pas) }));
     staat.overig = data.overig.map(pas);
     staat.apparatenFout = false;
