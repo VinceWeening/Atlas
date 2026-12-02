@@ -16,6 +16,12 @@ test('fresh readings, valid zero and strict allowlist', () => {
   assert.ok(!JSON.stringify(g).includes('weight'));
   assert.equal(garminUit([state('last_synced', '2026-12-01T13:59:00Z')], now).verouderd, true);
 });
+test('a sync older than half an hour counts as stale', () => {
+  const now = Date.parse('2026-12-02T19:05:00Z');
+  assert.equal(garminUit([state('last_synced', '2026-12-02T18:36:00Z')], now).verouderd, false);
+  assert.equal(garminUit([state('last_synced', '2026-12-02T18:34:00Z')], now).verouderd, true);
+  assert.equal(garminUit([state('last_synced', '2026-12-02T16:36:10+00:00')], now).verouderd, true);
+});
 
 
 test('Home Assistant adapter reads real API shape without returning private fields', async () => {
