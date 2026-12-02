@@ -1,5 +1,8 @@
 // Kijkt of er een nieuwere Atlas klaarstaat: de nieuwste geslaagde build van de server op GitHub tegenover de versie
-// die nu draait. Bijwerken zelf doet Vince op ZimaOS; Atlas krijgt bewust geen toegang tot Docker.
+// die nu draait. De host-updater schrijft alleen een statusbestand; Atlas krijgt geen toegang tot Docker.
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { map } from './opslag.js';
 const REPO = 'VinceWeening/Atlas';
 const huidig = process.env.ATLAS_VERSION ?? 'dev';
 
@@ -25,10 +28,20 @@ async function kijk() {
 export async function versie() {
   // Hooguit eens per half uur bij GitHub kijken.
   if (Date.now() - gekeken > 30 * 60_000) await kijk();
+  let automatisch: Record<string, unknown> | null = null;
+  try {
+    const data = JSON.parse(await readFile(join(map, 'update-status.json'), 'utf8'));
+    // Alleen expliciet toegestane statusvelden teruggeven, geen hostpaden of configuratie.
+    if (data.automatic === true && typeof data.status === 'string') {
+      automatisch = Object.fromEntries(['status', 'checkedAt', 'updatedAt', 'current', 'target', 'message']
+        .filter((key) => typeof data[key] === 'string').map((key) => [key, data[key]]));
+    }
+  } catch { /* Niet iedere installatie gebruikt de host-updater. */ }
   return {
     huidig: huidig.slice(0, 7),
     nieuwste: nieuwste?.sha.slice(0, 7) ?? null,
     nieuw: huidig !== 'dev' && !!nieuwste && nieuwste.sha !== huidig,
     datum: nieuwste?.datum ?? null,
+    automatisch,
   };
 }

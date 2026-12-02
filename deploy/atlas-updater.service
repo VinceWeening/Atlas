@@ -1,0 +1,14 @@
+[Unit]
+Description=Atlas gecontroleerd bijwerken met back-up en herstel
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/lib/atlas-updater.py
+TimeoutStartSec=12min
+UMask=0077
+StandardOutput=journal
+StandardError=journal
+

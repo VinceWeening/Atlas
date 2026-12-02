@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    paths: ['web/**', 'server/**', 'package*.json', 'Dockerfile', '.dockerignore', 'tests/**', '.github/workflows/server.yml']
+    paths: ['web/**', 'server/**', 'deploy/**', 'package*.json', 'Dockerfile', '.dockerignore', 'tests/**', '.github/workflows/server.yml']
   workflow_dispatch:
 
 permissions:
@@ -28,6 +28,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run build
       - run: npm test
+      - run: python3 -m unittest discover -s deploy -p 'test_*.py' -v
 
   bouwen:
     needs: controle
