@@ -15,8 +15,8 @@ import urllib.request
 
 REPO = 'VinceWeening/Atlas'
 IMAGE = 'ghcr.io/vinceweening/atlas'
-CONFIG = Path('/etc/atlas-updater.json')
-STATE = Path('/var/lib/atlas-updater')
+CONFIG = Path('/DATA/atlas-updater/config.json')
+STATE = Path('/DATA/atlas-updater/state')
 
 
 def now():
