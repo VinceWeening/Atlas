@@ -719,12 +719,13 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
   async function tekenVersie() {
     const sectie = maak('section', 'inst-sectie');
     sectie.append(maak('h3', 'lbl', 'ATLAS BIJWERKEN'));
-    let v: { huidig: string; nieuwste: string | null; nieuw: boolean };
+    let v: { huidig: string; nieuwste: string | null; nieuw: boolean; automatisch?: { status: string; checkedAt?: string; updatedAt?: string; message?: string } | null };
     try {
       v = await (await fetch('/api/versie')).json();
     } catch {
       return sectie;
     }
+    sectie.dataset.nieuw = String(v.nieuw);
     sectie.append(
       maak(
         'p',
@@ -732,7 +733,21 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
         v.nieuw ? `Er staat een nieuwe versie klaar (${v.nieuwste}). Je hebt nu ${v.huidig}.` : `Je hebt de nieuwste versie (${v.huidig}).`,
       ),
     );
-    if (v.nieuw) {
+    if (v.automatisch) {
+      const auto = v.automatisch;
+      const namen: Record<string, string> = { actueel: 'Automatische updates staan aan', ophalen: 'Nieuwe versie ophalen', bijwerken: 'Atlas wordt bijgewerkt', geslaagd: 'Laatste update geslaagd', terugzetten: 'Vorige versie herstellen', teruggezet: 'Vorige versie teruggezet', fout: 'Updatecontrole tijdelijk mislukt' };
+      sectie.append(maak('p', 'muted klein', namen[auto.status] ?? 'Automatische updates staan aan'));
+      sectie.append(maak('p', 'muted klein', 'Na samenvoegen en een geslaagde build wordt Atlas binnen enkele minuten bijgewerkt. Je hoeft geen terminal te openen.'));
+      if (auto.message) sectie.append(maak('p', 'muted klein', auto.message));
+      const tijd = auto.updatedAt ?? auto.checkedAt;
+      if (tijd && Number.isFinite(Date.parse(tijd))) sectie.append(maak('p', 'muted klein', `${auto.updatedAt ? 'Laatste update' : 'Laatste controle'}: ${new Date(tijd).toLocaleString('nl-NL')}`));
+      const opnieuw = knop('Status vernieuwen', 'knop zacht');
+      opnieuw.addEventListener('click', async () => {
+        opnieuw.disabled = true;
+        sectie.replaceWith(await tekenVersie());
+      });
+      sectie.append(opnieuw);
+    } else if (v.nieuw) {
       sectie.append(maak('p', 'muted klein', 'Plak dit in de terminal van ZimaOS. Je instellingen blijven bewaard.'));
       const opdracht = maak('code', 'inst-code', BIJWERKEN);
       const kopieer = knop('Kopiëren', 'knop zacht');
@@ -773,7 +788,7 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
       inhoud.replaceChildren(maak('p', 'muted', 'De server is niet bereikbaar.'));
       return;
     }
-    const nieuw = versie.childElementCount > 2;
+    const nieuw = versie.dataset.nieuw === 'true';
     const panelen: Record<Tab, HTMLElement[]> = { ...delen, koppelingen: [await tekenStatus(), google, tekenServer(), ...(nieuw ? [] : [versie])] };
     const balk = maak('div', 'inst-tabs');
     balk.setAttribute('role', 'tablist');

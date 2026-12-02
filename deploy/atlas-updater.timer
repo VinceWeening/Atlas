@@ -1,0 +1,12 @@
+[Unit]
+Description=Controleer automatisch op een geslaagde Atlas-build
+
+[Timer]
+OnBootSec=90s
+OnUnitInactiveSec=2min
+RandomizedDelaySec=10s
+Persistent=true
+Unit=atlas-updater.service
+
+[Install]
+WantedBy=timers.target
