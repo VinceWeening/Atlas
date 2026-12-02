@@ -14,7 +14,9 @@ globalThis.fetch = async (url, init = {}) => {
   const q = adres.searchParams;
 
   if (adres.origin === 'http://jellyfin.test') {
-    assert.equal(kop['x-emby-token'], 'test-only-jellyfin', 'de Jellyfin-sleutel komt niet aan');
+    // Jellyfin 12 accepteert alleen de Authorization-kop; X-Emby-Token geeft daar een 401.
+    assert.equal(kop.authorization, 'MediaBrowser Token="test-only-jellyfin"', 'de Jellyfin-sleutel komt niet in de Authorization-kop');
+    assert.equal(kop['x-emby-token'], undefined, 'de oude X-Emby-Token-kop hoort er niet meer bij');
     if (pad === '/Sessions') return Response.json(scenario.sessies);
     if (pad === '/Items' && q.get('searchTerm')) {
       assert.equal(q.get('includeItemTypes'), 'Movie,Series');

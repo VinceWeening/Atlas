@@ -62,6 +62,8 @@ const tekst = (w: unknown) => (typeof w === 'string' ? w.trim() : '');
 const jellyfinId = (w: unknown): w is string => typeof w === 'string' && JELLYFIN_ID.test(w);
 const tmdbNummer = (w: unknown): w is number => typeof w === 'number' && Number.isSafeInteger(w) && w > 0 && w < 1e9;
 const sleutelVan = (naam: Naam): string | null => process.env[SLEUTEL[naam]]?.trim() || null;
+/** Jellyfin 12 accepteert alleen nog deze kop; de oude X-Emby-Token geeft een 401 (live gezien op 2026-12-02). */
+const jellyfinKop = (sleutel: string) => ({ authorization: `MediaBrowser Token="${sleutel}"` });
 
 // ---------------------------------------------------------------------------------------------------------------
 // Invoer controleren
@@ -351,7 +353,7 @@ export class Films {
 
   /** Eén aanroep naar Jellyfin of Seerr. De sleutel gaat alleen naar het eigen adres: omleidingen worden niet gevolgd. */
   private async vraag(v: Verbinding, pad: string, methode: 'GET' | 'POST' = 'GET', lichaam?: unknown): Promise<unknown> {
-    const kop: Record<string, string> = v.naam === 'jellyfin' ? { 'x-emby-token': v.sleutel } : { 'x-api-key': v.sleutel };
+    const kop: Record<string, string> = v.naam === 'jellyfin' ? jellyfinKop(v.sleutel) : { 'x-api-key': v.sleutel };
     if (lichaam !== undefined) kop['content-type'] = 'application/json';
     const antwoord = await fetch(v.adres + pad, {
       method: methode,
@@ -486,7 +488,7 @@ export class Films {
     let beeld: Beeld | null = null;
     if (bron === 'jellyfin' && jellyfinId(id)) {
       const [jf] = await this.verbind(['jellyfin']);
-      beeld = await haalBeeld(`${jf.adres}/Items/${id}/Images/Primary?maxHeight=330&quality=82`, { 'x-emby-token': jf.sleutel });
+      beeld = await haalBeeld(`${jf.adres}/Items/${id}/Images/Primary?maxHeight=330&quality=82`, jellyfinKop(jf.sleutel));
     } else if (bron === 'tmdb' && TMDB_BESTAND.test(id)) {
       beeld = await haalBeeld(`https://image.tmdb.org/t/p/w185/${id}`, {});
     }
