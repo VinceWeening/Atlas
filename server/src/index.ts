@@ -1,3 +1,4 @@
+import { garminUit } from './garmin.js';
 import { existsSync } from 'node:fs';
 import { Readable } from 'node:stream';
 import { dirname, resolve } from 'node:path';
@@ -519,6 +520,13 @@ app.post<{ Body: { tekst?: unknown; gesproken?: unknown; gesprek?: unknown } }>(
     app.log.error(fout);
     return reply.code(502).send({ fout: 'Home Assistant is niet bereikbaar' });
   }
+});
+
+app.get('/api/garmin', async (_request, reply) => {
+  reply.header('cache-control', 'no-store');
+  if (!instellingen().blokken.garmin) return garminUit([]);
+  try { return huis instanceof HomeAssistant ? await huis.garmin() : garminUit([]); }
+  catch { return reply.code(502).send({ fout: 'Garmin-gegevens niet beschikbaar' }); }
 });
 
 app.get('/api/huis', async (_request, reply) => {

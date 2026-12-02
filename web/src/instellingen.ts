@@ -100,6 +100,7 @@ const BLOKGROEPEN: [string, [string, string, string][]][] = [
       ['scenes', 'Knoppen onderin', 'Scènes of je eigen knoppen in het dock'],
       ['hud', 'Status bovenin', 'Temperatuur binnen, lampen aan en de voordeur'],
       ['tijdlijn', 'Vandaag gezien', 'Wie of wat de camera’s vandaag zagen, op Overzicht'],
+      ['garmin', 'Sport & herstel', 'Garmin: stappen, Body Battery, rusthartslag, stress en slaap op Overzicht'],
       ['energie', 'Energie en klimaat', 'Stroom, gas, zon en de temperatuur per ruimte, op Overzicht'],
       ['vertrek', 'Vertrekhulp', 'Hoe laat je weg moet voor je volgende afspraak, en of het regent'],
       ['afval', 'Afvalkalender', 'Ophaaldagen bij Belangrijk, en ’s avonds wat er morgen buiten moet'],
