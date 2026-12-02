@@ -577,6 +577,94 @@ body { font-family: var(--sans); color: var(--g-tekst); background: var(--grond)
 .g-app .app-link { color: var(--g-tekst-2); text-decoration: none; }
 .g-app .app-link:hover { color: var(--g-tekst); }
 
+/* Films en series zoeken (Media): één zoekveld in matglas en een raster van posters. */
+.films-zoek {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 0 18px;
+  border-radius: 999px;
+  color: var(--g-tekst-2);
+}
+.films-zoek:focus-within { color: var(--g-tekst); box-shadow: 0 0 0 2px var(--g-focus); }
+.films-zoek input {
+  flex: 1;
+  min-width: 0;
+  height: 50px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--g-tekst);
+  font: inherit;
+  font-size: 16px;
+  outline: none;
+}
+.films-zoek input::placeholder { color: var(--g-tekst-3); }
+.films-melding { min-height: 1.4em; margin: 12px 6px 0; }
+.films-melding:empty { min-height: 0; margin: 0; }
+.films-raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(144px, 1fr)); gap: 14px; margin-top: 14px; }
+.films-raster:empty { display: none; }
+.film-kaart {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--g-mat-rand);
+  border-radius: 20px;
+  background: var(--g-mat);
+  color: var(--g-tekst);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-backdrop-filter: var(--g-blur);
+  backdrop-filter: var(--g-blur);
+  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.25s ease;
+}
+.film-kaart:hover:not(:disabled) { transform: translateY(-2px); background-color: var(--g-mat-hover); }
+.film-kaart:active:not(:disabled) { transform: scale(0.97); }
+.film-kaart:disabled { cursor: default; opacity: 0.7; }
+.film-kaart[aria-busy="true"] { cursor: progress; }
+.film-poster {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  color: var(--g-tekst-2);
+  background: linear-gradient(160deg, rgba(127, 127, 140, 0.34), rgba(127, 127, 140, 0.12));
+}
+.film-poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.film-status {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 16px);
+  padding: 5px 10px;
+  border: 1px solid var(--g-glas-rand);
+  border-radius: 999px;
+  background: var(--g-glas);
+  color: var(--g-tekst);
+  font-size: 12px;
+  font-weight: 650;
+  -webkit-backdrop-filter: var(--g-glas-blur);
+  backdrop-filter: var(--g-glas-blur);
+}
+.film-kaart[data-staat="beschikbaar"] .film-status { border-color: transparent; background: var(--g-tv); color: var(--g-tv-inkt); }
+.film-tekst { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 10px 12px 12px; }
+.film-tekst strong { font-size: 14px; line-height: 1.25; overflow-wrap: anywhere; }
+.film-tekst small { font-size: 12px; color: var(--g-tekst-2); }
+@media (prefers-reduced-transparency: reduce) {
+  .films-zoek, .film-kaart, .film-status { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .film-kaart { background: var(--g-mat-vast); }
+}
+
 /* ------------------------------------------------------------------------------------------------------------ */
 /* Vraag Atlas, meldingen en vensters */
 

@@ -12,6 +12,7 @@ import { tekenLucht } from './lucht';
 import { garminKaart, haalGarmin, meting, type Garmin } from './garmin';
 import { startOpdracht } from './opdracht';
 import { maakMediaBlok } from './media';
+import { maakFilmZoeken } from './films';
 import { maakTvBediening } from './tv';
 import { maakBriefing, briefingTekst } from './briefing';
 import { dimtNu, icoon, icoonVoor, maakTegel, soortVan, staatTekst, type TegelApparaat } from './tegels';
@@ -965,6 +966,7 @@ const apparaten = maakApparaten(() => void laadApparaten(), {
 });
 const cameraScherm = maakCameras();
 const mediaBlok = maakMediaBlok($('media-blok'), $('media-lijst'));
+maakFilmZoeken($<HTMLFormElement>('films-zoek'), $('films-melding'), $('films-raster'));
 
 const opdracht = startOpdracht({
   aan: () => staat.inst?.blokken.opdracht !== false,
