@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 100 100">
+  <!-- Atlas-app-icoon "Avondlucht": het merkteken linksboven in de app (planeet, baan en maantje) op de avondlucht.
+       Volledig vlak tot de rand: iOS en Android ronden de hoeken zelf af. Alles staat binnen de veilige cirkel (80%). -->
+  <defs>
+    <linearGradient id="lucht" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#22326b"/>
+      <stop offset="0.6" stop-color="#5d4a96"/>
+      <stop offset="1" stop-color="#d9846a"/>
+    </linearGradient>
+    <radialGradient id="planeet" cx="0.38" cy="0.32" r="0.8">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#cfc6ee"/>
+    </radialGradient>
+  </defs>
+  <rect width="100" height="100" fill="url(#lucht)"/>
+  <g fill="#ffffff">
+    <circle cx="22" cy="20" r="0.9" opacity="0.7"/>
+    <circle cx="33" cy="12" r="0.6" opacity="0.6"/>
+    <circle cx="80" cy="18" r="0.7" opacity="0.6"/>
+    <circle cx="14" cy="38" r="0.6" opacity="0.5"/>
+  </g>
+  <g transform="translate(50 51) scale(3.05) translate(-12 -12)">
+    <!-- De baan loopt achter de planeet langs en er aan de onderkant weer voor. -->
+    <g transform="rotate(-28 12 12)">
+      <clipPath id="voor"><rect x="0" y="12" width="24" height="6"/></clipPath>
+      <ellipse cx="12" cy="12" rx="10.6" ry="4.1" fill="none" stroke="#ffffff" stroke-opacity="0.4" stroke-width="1.2"/>
+    </g>
+    <circle cx="12" cy="12" r="6.2" fill="url(#planeet)"/>
+    <g transform="rotate(-28 12 12)">
+      <ellipse cx="12" cy="12" rx="10.6" ry="4.1" fill="none" stroke="#ffffff" stroke-width="1.2" clip-path="url(#voor)"/>
+    </g>
+    <circle cx="21.4" cy="8.6" r="2.8" fill="#ffd27a" opacity="0.3"/>
+    <circle cx="21.4" cy="8.6" r="1.5" fill="#ffd27a"/>
+  </g>
+</svg>
