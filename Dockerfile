@@ -4,7 +4,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY web/package.json web/
 COPY server/package.json server/
-RUN npm ci
+RUN npm ci --no-audit --no-fund
 COPY web web
 COPY server server
 RUN npm run build
@@ -15,7 +15,7 @@ ENV NODE_ENV=production PORT=8790 WEB_DIR=/app/web/dist DATA_DIR=/app/data
 COPY package.json package-lock.json ./
 COPY web/package.json web/
 COPY server/package.json server/
-RUN npm ci --omit=dev --workspace server && npm cache clean --force
+RUN npm ci --omit=dev --workspace server --no-audit --no-fund && npm cache clean --force
 COPY --from=bouw /app/server/dist server/dist
 COPY --from=bouw /app/web/dist web/dist
 # Koppelingen en instellingen; in compose een eigen volume zodat ze updates overleven.

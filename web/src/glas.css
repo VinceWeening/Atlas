@@ -85,8 +85,8 @@
   --gat: 20px;
 }
 
-@media (prefers-color-scheme: light) {
-  :root {
+@media all {
+  :root[data-thema="licht"] {
     --g-tekst: #1c1c1e;
     --g-tekst-2: rgba(44, 44, 50, 0.8);
     --g-tekst-3: rgba(44, 44, 50, 0.66);
@@ -715,6 +715,43 @@ body { font-family: var(--sans); color: var(--g-tekst); background: var(--grond)
 .g-app dialog.gl::backdrop { background: rgba(4, 6, 12, 0.42); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
 .g-app dialog .gl-in { background: transparent; }
 .g-app dialog .kamer-naam { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+/* Op telefoon is de afstandsbediening een eigen scherm. De kop blijft bij scrollen bereikbaar. */
+@media (max-width: 600px), (max-height: 500px) and (pointer: coarse) {
+  .g-app dialog.gl.tv-dialog {
+    inset: 0;
+    margin: 0;
+    width: 100vw;
+    max-width: none;
+    height: 100%;
+    height: 100dvh;
+    max-height: none;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: var(--g-mat-vast);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .g-app .tv-dialog .paneel {
+    min-height: 100%;
+    align-content: start;
+    padding: 0 max(16px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  }
+  .g-app .tv-dialog .tv-kop {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    margin: 0;
+    padding-block: max(12px, env(safe-area-inset-top)) 12px;
+    background: var(--g-mat-vast);
+  }
+  .g-app .tv-dialog .tv-sluit {
+    color: var(--g-tekst);
+    background: var(--g-mat);
+    border-color: var(--g-mat-rand);
+  }
+  html:has(.g-app #tv-dialog[open]) { overflow: hidden; }
+}
 .g-app .lbl { font-family: var(--sans); font-size: 12px; font-weight: 650; letter-spacing: 0.06em; color: var(--g-tekst-2); }
 .g-app .knop {
   min-height: 36px;
@@ -837,8 +874,8 @@ body { font-family: var(--sans); color: var(--g-tekst); background: var(--grond)
   :root { --g-mat-rand: rgba(255, 255, 255, 0.5); --g-glas-rand: rgba(255, 255, 255, 0.6); --g-tekst-2: rgba(245, 247, 250, 0.92); }
   .g-tegel { border-width: 1.5px; }
 }
-@media (prefers-contrast: more) and (prefers-color-scheme: light) {
-  :root { --g-mat-rand: rgba(28, 28, 30, 0.45); --g-glas-rand: rgba(28, 28, 30, 0.5); --g-tekst-2: rgba(28, 28, 30, 0.92); }
+@media (prefers-contrast: more) {
+  :root[data-thema="licht"] { --g-mat-rand: rgba(28, 28, 30, 0.45); --g-glas-rand: rgba(28, 28, 30, 0.5); --g-tekst-2: rgba(28, 28, 30, 0.92); }
 }
 @media (prefers-reduced-motion: reduce) {
   .g-app *, .g-app *::before, .g-app *::after { animation: none !important; transition: none !important; }
@@ -846,10 +883,42 @@ body { font-family: var(--sans); color: var(--g-tekst); background: var(--grond)
 .app.g-app.zonder-beweging *, .app.g-app.zonder-beweging *::before, .app.g-app.zonder-beweging *::after { animation: none !important; transition: none !important; }
 
 /* Licht: tegels en tekst donker op een lichte lucht. */
-@media (prefers-color-scheme: light) {
-  .g-tegel { box-shadow: 0 1px 2px rgba(20, 30, 60, 0.06); }
-  .g-tegel-icoon { background: rgba(28, 28, 30, 0.08); }
-  .g-tab[aria-current="page"] .g-tab-gat { fill: #ffffff; stroke: #ffffff; }
-  .g-app dialog.gl::backdrop { background: rgba(30, 40, 60, 0.25); }
-  .g-sterk-knop { background: #1c1c1e; color: #ffffff; }
+@media all {
+  :root[data-thema="licht"] .g-tegel { box-shadow: 0 1px 2px rgba(20, 30, 60, 0.06); }
+  :root[data-thema="licht"] .g-tegel-icoon { background: rgba(28, 28, 30, 0.08); }
+  :root[data-thema="licht"] .g-tab[aria-current="page"] .g-tab-gat { fill: #ffffff; stroke: #ffffff; }
+  :root[data-thema="licht"] .g-app dialog.gl::backdrop { background: rgba(30, 40, 60, 0.25); }
+  :root[data-thema="licht"] .g-sterk-knop { background: #1c1c1e; color: #ffffff; }
+}
+
+/* Instellingen en afstandsbediening delen de kleuren van de gekozen modus. */
+.g-app .inst-tab { min-height: 44px; color: var(--g-tekst-2); }
+.g-app .inst-tab[aria-selected="true"], .g-app .inst-keuze button[aria-pressed="true"] {
+  color: var(--ijs); background: var(--vlak-ijs);
+}
+.g-app .inst-keuze { flex-wrap: wrap; border-radius: 16px; }
+.g-app .inst-keuze button { min-height: 44px; color: var(--g-tekst-2); }
+.g-app .inst-thema { flex: 0 1 190px; width: auto; min-height: 44px; }
+.g-app .inst-veld option, .g-app .tv-select option { background: var(--g-mat-vast); color: var(--g-tekst); }
+.g-app .inst-veld { border-color: var(--rand-sterk); min-height: 44px; }
+.g-app #instellingen .knop { min-height: 44px; }
+.g-app .inst-datum input[type="date"] { color-scheme: inherit; }
+.g-app dialog.gl .tv-sluit, .g-app dialog.gl .tv-embleem,
+.g-app .tv-toets, .g-app .tv-snelkoppelingen .tv-toets {
+  color: var(--g-tekst); background: var(--vlak-2); border-color: var(--rand-sterk); box-shadow: none;
+}
+.g-app .tv-toets svg { color: currentColor; }
+.g-app .tv-toets:hover, .g-app .tv-sluit:hover { background: var(--vlak-3); }
+.g-app .tv-select { background: var(--vlak-1); color: var(--g-tekst-2); border-color: var(--rand-sterk); }
+.g-app .tv-select select { color: var(--g-tekst); }
+.g-app .tv-pad { background: var(--vlak-2); border-color: var(--rand-sterk); box-shadow: none; }
+.g-app .tv-pad .tv-toets { background: transparent; border-color: transparent; }
+.g-app .tv-pad [data-toets="DPAD_CENTER"] { background: var(--g-tv); color: var(--g-tv-inkt); }
+.g-app .tv-snelkoppelingen { border-color: var(--rand-sterk); }
+.g-app dialog .media-knop { color: var(--g-tekst); }
+.minder-glas :is(.g-glas, .g-mat, .g-tegel, .g-app dialog.gl, .g-app .toast, .g-tegel-actie, .g-app .media-kaart) {
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+.minder-glas :is(.g-glas, .g-mat, .g-tegel-vak:not([data-aan="true"]) .g-tegel, .g-app .media-kaart, .g-app dialog.gl) {
+  background: var(--g-mat-vast);
 }

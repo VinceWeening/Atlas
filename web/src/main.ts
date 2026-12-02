@@ -2,6 +2,7 @@ import './styles.css';
 import './overhaul.css';
 import './woning.css';
 import './glas.css';
+import './uiterlijk';
 import { vervangMetFocus } from './dom';
 import { instellingen, openInstellingen, type Instellingen } from './instellingen';
 import { lampSchuiven, schuiftNu } from './lamp';
