@@ -2,11 +2,15 @@
   "name": "atlas",
   "private": true,
   "type": "module",
-  "workspaces": ["web", "server"],
+  "workspaces": [
+    "web",
+    "server"
+  ],
   "scripts": {
     "dev": "npm run dev --workspace web",
     "build": "npm run build --workspace web && npm run build --workspace server",
     "start": "npm run start --workspace server",
-    "test": "npm run build --workspace server && node --test tests/*.test.mjs"
+    "test": "npm run build --workspace server && node --test tests/*.test.mjs",
+    "prototype": "npm run build && node design-preview.mjs"
   }
 }
