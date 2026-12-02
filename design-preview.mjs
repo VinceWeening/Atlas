@@ -2,7 +2,7 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-const root = fileURLToPath(new URL('../web/dist/', import.meta.url));
+const root = fileURLToPath(new URL('./web/dist/', import.meta.url));
 const source = process.env.ATLAS_SOURCE_URL || 'http://127.0.0.1:8790';
 http.createServer(async (req, res) => {
   try {
@@ -21,3 +21,4 @@ http.createServer(async (req, res) => {
     res.writeHead(200, { 'content-type': types[path.extname(file)] || 'application/octet-stream' }); res.end(data);
   } catch { res.writeHead(502); res.end(); }
 }).listen(8798, '127.0.0.1', () => console.log('Atlas design: http://127.0.0.1:8798/?variant=A'));
+
