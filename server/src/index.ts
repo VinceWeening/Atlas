@@ -46,7 +46,11 @@ function metEigenNamen<T>(data: T): T {
     if (Array.isArray(w)) w.forEach(loop);
     else if (w && typeof w === 'object') {
       const o = w as Record<string, unknown>;
-      if (typeof o.id === 'string' && typeof o.naam === 'string' && namen[o.id]) o.naam = namen[o.id];
+      if (typeof o.id === 'string' && typeof o.naam === 'string') {
+        // Apparaten hebben een id als light.bureau; ruimtes een kale id als zolder. Die staan als ruimte.zolder in de namen.
+        const eigen = namen[o.id] ?? (o.id.includes('.') ? undefined : namen[`ruimte.${o.id}`]);
+        if (eigen) o.naam = eigen;
+      }
       Object.values(o).forEach(loop);
     }
   };

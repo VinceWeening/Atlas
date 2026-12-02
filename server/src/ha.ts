@@ -98,6 +98,16 @@ const FRIGATE_NAMEN: Record<string, string> = {
 const CAMERA_SOORTEN: CameraOptie['soort'][] = ['light', 'switch', 'select', 'number', 'siren', 'button'];
 /** Wat Atlas mag bedienen. Sloten bewust niet: die alleen bekijken. */
 export const BEDIENBAAR = ['light', 'switch', 'fan', 'input_boolean', 'media_player', 'cover', 'scene', 'script'];
+
+/** Sensoren die de warmte van een apparaat meten (NAS, schijf, processor, accu, horloge), niet die van de ruimte. */
+const APPARAAT_WARMTE = /diskstation|synology|(?:^|[^a-z])nas(?:[^a-z]|$)|cpu|gpu|processor|drive|disk|schijf|nvme|ssd|router|printer|garmin|skin|huid|batter|accu/i;
+/** Een temperatuursensor die iets zegt over de ruimte zelf. Een DiskStation in de entree is dus geen 41° binnen. */
+export const isRuimteTemperatuur = (t: { entity_id: string; state: string; attributes: Record<string, unknown> }) =>
+  t.entity_id.startsWith('sensor.') &&
+  t.attributes.device_class === 'temperature' &&
+  t.state !== '' &&
+  Number.isFinite(Number(t.state)) &&
+  !APPARAAT_WARMTE.test(`${t.entity_id} ${String(t.attributes.friendly_name ?? '')}`);
 export type Huis = {
   bron: 'home-assistant' | 'voorbeeld';
   kamers: Kamer[];
@@ -340,8 +350,7 @@ export class HomeAssistant {
       ...lampDelen(t),
       bereikbaar: t.state !== 'unavailable',
     });
-    const isTemperatuur = (t: Toestand) =>
-      t.entity_id.startsWith('sensor.') && t.attributes.device_class === 'temperature' && Number.isFinite(Number(t.state));
+    const isTemperatuur = isRuimteTemperatuur;
 
     const kamers: Kamer[] = ruimtes.map((r) => {
       const eigen = r.entiteiten.map((e) => perId.get(e)).filter((t): t is Toestand => !!t);

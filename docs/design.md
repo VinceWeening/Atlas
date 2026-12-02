@@ -1,28 +1,54 @@
-# Atlas cockpit
+# Atlas · Glas
 
-De hoofdapp is een persoonlijke bedieningsruimte: het woningmodel vormt het middelpunt, met daginformatie links en huisbediening rechts. Een compacte bovenconsole en een los scènedock laten de middenruimte vrij. Op telefoon staan dezelfde onderdelen onder elkaar, met vaste navigatie onderin.
+Atlas als home-app en persoonlijke assistent, in de geest van Apple Woning en Google Home, maar met een eigen
+handtekening: de achtergrond is de lucht van nu boven Heiloo. Gekozen door Vince op 2 december 2026 (stijl A · Glas),
+na een grill-me-interview over indeling, assistent en blinde vlekken.
 
-## Visuele keuzes
+## Indeling
 
-- Diepe zwartblauwe achtergrond, transparante glaspanelen en fijne cyaanranden.
-- Cyaan voor selectie en bediening; amber voor actieve verlichting en aandachtspunten.
-- Geometrische HUD-ringen als stille decoratie. Geen verzonnen meetwaarden, netwerkstatus of exacte woningafmetingen.
-- Geist voor leesbare tekst en grote tijdweergave; Geist Mono voor korte instrumentlabels en meetwaarden.
-- Eén materiaal- en radiussysteem op Thuis, Overzicht, Apparaten, Camera’s en dialogen.
-- Een begrensde cockpitbreedte op grote schermen; geen vaste sidebar.
+- Vier tabbladen: **Vandaag · Huis · Camera’s · Media**. Op een breed scherm een glazen tabbalk bovenin, op de telefoon
+  zwevend onderin. Instellingen (en later andere accounts) achter de profielknop rechtsboven.
+- **Vandaag**: begroeting met je naam, een briefing in gewone taal (weer en regen, agenda, vertrek, mail, energie,
+  belangrijke data, afval; elk onderwerp aan of uit), een Energie-kaart uit Garmin en de tegels die je zelf vastzet.
+  Vastgezette tegels staan altijd op dezelfde plek; Atlas voegt er niets aan toe.
+- **Huis**: hoeveel lampen er aan zijn met **Alle lampen uit** (en Ongedaan maken), een rij scènes en per ruimte de
+  lampen, tv’s en speakers. Instelknoppen van camera’s en speakers staan alleen bij **Alle apparaten**.
+- **Camera’s**: live en terugkijken, één groot beeld of alle camera’s tegelijk, met Vandaag gezien.
+- **Media**: de afstandsbediening, wat er speelt en de blokken voor Jellyfin, Seerr en downloads.
+- Geen woningmodel, geen statusregel, geen "koppel eerst"-blokken op Vandaag: wat niet gekoppeld is, wordt stil
+  overgeslagen.
+
+## Tegels
+
+Tik = aan of uit (of een scène starten). Vegen over een dimbare lamp = helderheid, zichtbaar als warme vulling.
+Lang drukken of rechtsklikken = details: aan/uit, helderheid en kleur, vastzetten op Vandaag en een eigen naam.
+Met het toetsenbord dimt pijl links/rechts in stappen van 10%. Aan is een lichte tegel; het icoon kleurt naar soort:
+amber voor licht, blauw voor tv’s, paars voor scènes, groen voor schakelaars.
+
+## Materialen en kleur
+
+- Glas (backdrop blur met verzadiging) alleen op de navigatielaag: tabbalk, profielknop en Vraag Atlas. Kaarten,
+  tegels en vensters gebruiken een dunner matglas. Zo volgt Atlas de tweelagenregel van Liquid Glass.
+- Licht en donker volgen de instelling van pc of telefoon; donker kreeg de meeste aandacht. De lucht wordt in donker
+  gedimd en in licht opgehelderd, zodat tekst op elk uur van de dag leesbaar blijft.
+- Systeemletter (SF Pro op iPhone, Segoe UI Variable op Windows). Warm amber betekent altijd: hier brandt licht.
+- Minder beweging, minder transparantie en meer contrast hebben elk een eigen antwoord.
+
+## Assistent
+
+De briefing is de assistent zonder AI: vaste zinnen uit echte gegevens (`web/src/briefing.ts`, met tests). De balk
+**Vraag Atlas** verschijnt pas als er een AI is ingesteld (lokale Ollama of Claude via internet); Ctrl+K werkt altijd.
 
 ## Toegepaste skills
 
-De shadcn-skill is gebruikt voor projectinspectie, semantische themarollen, consistente componentopbouw, focus en toegankelijke dialogen. De bestaande app gebruikt vanilla TypeScript, zonder React of Tailwind. Er zijn daarom geen React-componenten uit shadcn/ui geïnstalleerd. De themarollen in `overhaul.css` volgen het shadcn-model: background/foreground, card, primary, muted, accent, border en ring.
-
-UI UX Pro Max is gebruikt voor een ontwerpzoekopdracht voor een futuristische smart-home-cockpit, aangevuld met glassmorphism- en three.js-richtlijnen. De glasmaterialen en controlelijst zijn toegepast. De gegenereerde marketingstructuur en groene CTA-kleur passen niet bij Atlas en zijn niet overgenomen.
-
-## Gedrag
-
-De indeling respecteert bestaande blokkeuzes en de ochtend-/avondstand. Minder beweging schakelt animaties uit; er draaien geen nieuwe decoratieve animaties. De rustige stijl gebruikt dezelfde indeling. Telefoonnavigatie houdt rekening met safe areas en toetsenbordfocus.
-
-Camera’s tonen het volledige bronbeeld en noemen de tijd van de laatste geslaagde momentopname. Onbekende gegevens blijven onbekend. De woningindeling blijft expliciet indicatief.
+Apple-design (HIG: tab bars, Liquid Glass, dark mode, toegankelijkheid) voor de tweelagenregel, de tabbalk en de
+contrast- en aanraakmaten. UI/UX Pro Max voor de stijlkeuze voor een smart-home-app (glas en donker), de systeemletter
+en de controlelijst; de groene accentkleur en de landingspagina-opbouw uit de zoekopdracht passen niet bij Atlas en
+zijn niet overgenomen.
 
 ## Verificatie
 
-Browsercontrole met lokale fixtures op 375, 768, 1024 en 1440 CSS-pixels: schermnavigatie, 2D/3D/Draai, ruimteselectie, lampbediening, camerawissel en vergroting. Fixtures hebben geen toegang tot echte apparaten of externe koppelingen. Productiebuild en de bestaande 29 regressietests blijven onderdeel van de controle.
+Productiebuild en alle tests (briefing, kamertemperatuur, profiel en de bestaande). Browsercontrole met het
+voorbeeldhuis op 1024 en 375 pixels, licht en donker: tabbladen, tegels kiezen, schakelen, Alle lampen uit met
+Ongedaan maken, bewerken, details, instellingen en profielnaam. Een alleen-lezen proef met de echte gegevens liet
+Vandaag en Huis zien zonder iets te bedienen.
