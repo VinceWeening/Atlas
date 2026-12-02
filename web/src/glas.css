@@ -715,9 +715,9 @@ body { font-family: var(--sans); color: var(--g-tekst); background: var(--grond)
 .g-app dialog.gl::backdrop { background: rgba(4, 6, 12, 0.42); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
 .g-app dialog .gl-in { background: transparent; }
 .g-app dialog .kamer-naam { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
-/* Op telefoon is de afstandsbediening een eigen scherm. De kop blijft bij scrollen bereikbaar. */
+/* Bediening en instellingen krijgen op telefoon een eigen scherm met vaste sluitknop. */
 @media (max-width: 600px), (max-height: 500px) and (pointer: coarse) {
-  .g-app dialog.gl.tv-dialog {
+  .g-app dialog.gl, .g-app dialog.gl.g-venster {
     inset: 0;
     margin: 0;
     width: 100vw;
@@ -732,12 +732,12 @@ body { font-family: var(--sans); color: var(--g-tekst); background: var(--grond)
     overflow-y: auto;
     overscroll-behavior: contain;
   }
-  .g-app .tv-dialog .paneel {
+  .g-app dialog.gl > .gl-in {
     min-height: 100%;
     align-content: start;
     padding: 0 max(16px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   }
-  .g-app .tv-dialog .tv-kop {
+  .g-app dialog.gl > .gl-in > .kop {
     position: sticky;
     top: 0;
     z-index: 1;
@@ -745,13 +745,23 @@ body { font-family: var(--sans); color: var(--g-tekst); background: var(--grond)
     padding-block: max(12px, env(safe-area-inset-top)) 12px;
     background: var(--g-mat-vast);
   }
-  .g-app .tv-dialog .tv-sluit {
+  .g-app dialog.gl .tv-sluit {
     color: var(--g-tekst);
     background: var(--g-mat);
     border-color: var(--g-mat-rand);
   }
-  html:has(.g-app #tv-dialog[open]) { overflow: hidden; }
+  .g-app #instellingen { overflow: hidden; }
+  .g-app #instellingen > .paneel { height: 100%; min-height: 0; gap: 12px; }
+  .g-app #instellingen .inst-venster-kop { flex: none; }
+  .g-app #instellingen-inhoud { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .g-app #instellingen .inst-paneel { max-height: none; overflow: visible; padding: 0; }
+  .g-app .g-kiezen > .paneel { max-height: none; }
+  .g-app .camera-opties { max-height: none; overflow: visible; }
+  .g-app #camera-groot-beeld, .g-app #opname video { max-height: calc(100dvh - 112px); object-fit: contain; }
+  .g-app .opdracht-gesprek { max-height: none; }
+  html:has(.g-app dialog[open]) { overflow: hidden; }
 }
+.g-app .opdracht-kop { padding: 12px 16px; }
 .g-app .lbl { font-family: var(--sans); font-size: 12px; font-weight: 650; letter-spacing: 0.06em; color: var(--g-tekst-2); }
 .g-app .knop {
   min-height: 36px;
