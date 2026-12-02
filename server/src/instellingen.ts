@@ -1,12 +1,16 @@
 // Instellingen uit het tandwiel. Ze staan op de server, zodat pc en telefoon hetzelfde laten zien.
 import { bewaar, lees } from './opslag.js';
 
-export const BLOKKEN = ['huis', 'vandaag', 'belangrijk', 'mail', 'kamer', 'favorieten', 'camera', 'scenes', 'hud', 'frigate', 'jellyfin', 'seerr', 'downloads', 'spraak', 'sneltoetsen', 'lucht', 'tijdlijn', 'energie', 'opdracht', 'afval', 'vertrek', 'media', 'tv', 'garmin'] as const;
+export const BLOKKEN = ['huis', 'vandaag', 'belangrijk', 'mail', 'kamer', 'favorieten', 'camera', 'scenes', 'hud', 'frigate', 'jellyfin', 'seerr', 'downloads', 'spraak', 'sneltoetsen', 'lucht', 'tijdlijn', 'energie', 'opdracht', 'afval', 'vertrek', 'media', 'tv', 'garmin', 'weer'] as const;
 /** Blokken die standaard uit staan; de rest staat aan. */
 // De spraakbol doet pas iets in fase 3, dus die staat tot dan uit.
 const STANDAARD_UIT: readonly Blok[] = ['jellyfin', 'seerr', 'downloads', 'spraak'];
 type Blok = (typeof BLOKKEN)[number];
-type Scherm = 'thuis' | 'overzicht';
+/** De vier tabbladen. 'thuis' en 'overzicht' zijn de namen van vóór de Glas-vormgeving; die worden Vandaag. */
+const SCHERMEN = ['vandaag', 'huis', 'cameras', 'media'] as const;
+type Scherm = (typeof SCHERMEN)[number];
+const alsScherm = (w: unknown): Scherm | null =>
+  (SCHERMEN as readonly unknown[]).includes(w) ? (w as Scherm) : w === 'thuis' || w === 'overzicht' ? 'vandaag' : null;
 export type Datum = { id: string; titel: string; datum: string; van: string | null };
 export const SOORTEN = ['person', 'car', 'bicycle', 'motorcycle', 'dog', 'cat', 'bird', 'package'] as const;
 export type Meldingen = {
@@ -36,6 +40,8 @@ export type Instellingen = {
   blokken: Record<Blok, boolean>;
   /** Startscherm voor een breed scherm (pc) en een smal scherm (telefoon). */
   start: { breed: Scherm; smal: Scherm };
+  /** Wie Atlas gebruikt. De naam staat alleen op de server, voor de begroeting; nooit in de code. */
+  profiel: { naam: string };
   /** Belangrijke data: een deadline (alleen datum) of een periode (van t/m datum). */
   belangrijk: Datum[];
   meldingen: Meldingen;
@@ -75,7 +81,8 @@ export type Instellingen = {
 
 const standaard: Instellingen = {
   blokken: Object.fromEntries(BLOKKEN.map((b) => [b, !STANDAARD_UIT.includes(b)])) as Record<Blok, boolean>,
-  start: { breed: 'thuis', smal: 'overzicht' },
+  start: { breed: 'vandaag', smal: 'vandaag' },
+  profiel: { naam: '' },
   belangrijk: [],
   meldingen: {
     pc: true,
@@ -118,6 +125,9 @@ huidig.weg = { ...standaard.weg, ...huidig.weg };
 huidig.vertrek = { ...standaard.vertrek, ...huidig.vertrek };
 huidig.assistent = { ...standaard.assistent, ...huidig.assistent };
 huidig.weergave = { ...standaard.weergave, ...huidig.weergave };
+huidig.profiel = { ...standaard.profiel, ...huidig.profiel };
+// Oude startschermen (Thuis, Overzicht) bestaan niet meer; die openen voortaan op Vandaag.
+huidig.start = { breed: alsScherm(huidig.start?.breed) ?? 'vandaag', smal: alsScherm(huidig.start?.smal) ?? 'vandaag' };
 
 export const instellingen = () => huidig;
 
@@ -138,7 +148,6 @@ export function nuIn(p: Periode, nu = new Date()) {
   const tot = tu * 60 + tm;
   return van <= tot ? tijd >= van && tijd < tot : tijd >= van || tijd < tot;
 }
-const isScherm = (w: unknown): w is Scherm => w === 'thuis' || w === 'overzicht';
 
 /** Controleert wat het scherm stuurt en neemt alleen bekende, geldige velden over. Geeft een foutmelding of null. */
 export function zetInstellingen(nieuw: unknown): string | null {
@@ -154,9 +163,19 @@ export function zetInstellingen(nieuw: unknown): string | null {
     }
   }
   if (n.start !== undefined) {
-    const s = n.start as Partial<Instellingen['start']>;
-    if (!isScherm(s?.breed) || !isScherm(s?.smal)) return 'Ongeldig startscherm';
-    volgende.start = { breed: s.breed, smal: s.smal };
+    const s = n.start as Partial<Record<'breed' | 'smal', unknown>> | null;
+    const breed = alsScherm(s?.breed);
+    const smal = alsScherm(s?.smal);
+    if (!breed || !smal) return 'Ongeldig startscherm';
+    volgende.start = { breed, smal };
+  }
+  if (n.profiel !== undefined) {
+    const p = n.profiel as Partial<Record<'naam', unknown>> | null;
+    if (!p || typeof p !== 'object' || Array.isArray(p)) return 'Ongeldig profiel';
+    if (p.naam !== undefined) {
+      if (typeof p.naam !== 'string' || p.naam.trim().length > 40) return 'Een naam is hooguit 40 tekens';
+      volgende.profiel.naam = p.naam.trim();
+    }
   }
   if (n.belangrijk !== undefined) {
     if (!Array.isArray(n.belangrijk) || n.belangrijk.length > 20) return 'Ongeldige lijst met data';

@@ -189,11 +189,8 @@ export function maakApparaten(opVerandering: () => void, lijsten: Lijsten) {
     knoppen.append(potlood);
     r.append(knoppen);
     if (a.bediening) {
-      // Ster: op de kaart Favorieten en in het dock. Punaise: vast als knop in het dock onderin.
-      for (const [lijst, beeld, label] of [
-        ['favorieten', STER, 'favorieten'],
-        ['snelkoppelingen', PUNAISE, 'de knoppen onderin'],
-      ] as const) {
+      // Ster: vastzetten als tegel op Vandaag. (Het dock met knoppen onderin bestaat niet meer.)
+      for (const [lijst, beeld, label] of [['favorieten', STER, 'Vandaag']] as const) {
         const aan = lijsten.heeft(lijst, a.id);
         const k = maak('button', 'icoon-knop' + (aan ? ' aan' : ''));
         k.type = 'button';

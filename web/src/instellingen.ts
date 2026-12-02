@@ -1,7 +1,7 @@
 // Het tandwiel: blokken aan/uit, startscherm, belangrijke data en de Google-koppeling.
 import { meldFout } from './melding';
 
-type Scherm = 'thuis' | 'overzicht';
+type Scherm = 'vandaag' | 'huis' | 'cameras' | 'media';
 export type Datum = { id: string; titel: string; datum: string; van: string | null };
 export type Meldingen = {
   pc: boolean;
@@ -23,6 +23,7 @@ export type Instellingen = {
   blokken: Record<string, boolean>;
   ingevouwen: string[];
   start: { breed: Scherm; smal: Scherm };
+  profiel: { naam: string };
   belangrijk: Datum[];
   meldingen: Meldingen;
   favorieten: string[];
@@ -87,42 +88,33 @@ const BIJWERKEN =
 // Blokken per plek, met één regel uitleg, zodat je weet wat je aan- of uitzet.
 const BLOKGROEPEN: [string, [string, string, string][]][] = [
   [
-    'Thuis en Overzicht',
+    'Briefing op Vandaag',
     [
-      ['huis', 'Huis', 'Het 3D-huis in het midden van Thuis'],
-      ['tv', 'Tv-afstandsbediening', 'Een afstandsbediening openen vanaf Thuis'],
-      ['vandaag', 'Vandaag', 'Afspraken van vandaag en morgen'],
-      ['belangrijk', 'Belangrijk', 'Deadlines en periodes uit het tabblad Data'],
-      ['mail', 'Mail', 'Belangrijke mail uit Gmail'],
-      ['kamer', 'Kamer', 'De gekozen kamer met al zijn lampen'],
-      ['camera', 'Camera', 'Beeld van de voordeur en andere camera’s'],
-      ['favorieten', 'Favorieten', 'Lampen met een ster, in het dock onderin'],
-      ['scenes', 'Knoppen onderin', 'Scènes of je eigen knoppen in het dock'],
-      ['hud', 'Status bovenin', 'Temperatuur binnen, lampen aan en de voordeur'],
-      ['tijdlijn', 'Vandaag gezien', 'Wie of wat de camera’s vandaag zagen, op Overzicht'],
-      ['garmin', 'Sport & herstel', 'Garmin: stappen, Body Battery, rusthartslag, stress en slaap op Overzicht'],
-      ['energie', 'Energie en klimaat', 'Stroom, gas, zon en de temperatuur per ruimte, op Overzicht'],
-      ['vertrek', 'Vertrekhulp', 'Hoe laat je weg moet voor je volgende afspraak, en of het regent'],
-      ['afval', 'Afvalkalender', 'Ophaaldagen bij Belangrijk, en ’s avonds wat er morgen buiten moet'],
+      ['weer', 'Weer en regen', 'Hoe warm het is en of het de komende twee uur regent'],
+      ['vandaag', 'Agenda', 'Je volgende afspraak vandaag, of de eerste van morgen'],
+      ['vertrek', 'Vertrekhulp', 'Hoe laat je weg moet voor een afspraak met een plek'],
+      ['mail', 'Mail', 'Hoeveel belangrijke mails er wachten'],
+      ['garmin', 'Energie', 'Body Battery uit Garmin, ook als kaart op Vandaag'],
+      ['belangrijk', 'Belangrijke data', 'Deadlines uit het tabblad Data, vanaf twee weken van tevoren'],
+      ['afval', 'Afvalkalender', 'Wat er morgen aan de straat moet'],
     ],
   ],
   [
-    'Overzicht: media en server',
+    'Media en camera’s',
     [
+      ['tv', 'Afstandsbediening', 'Bovenaan Media: pijlen, volume en apps voor je tv'],
       ['media', 'Speelt nu', 'Tv’s en speakers uit Home Assistant: afspelen, volume en bron'],
       ['jellyfin', 'Verder kijken', 'Wat je in Jellyfin aan het kijken bent'],
-      ['downloads', 'Downloads', 'Sonarr en Radarr'],
       ['seerr', 'Aanvragen', 'Seerr: wat er wacht en wat er klaar is'],
-      ['frigate', 'Frigate', 'Wat de camera’s vandaag zagen'],
+      ['downloads', 'Downloads', 'Sonarr en Radarr'],
     ],
   ],
   [
     'Extra',
     [
-      ['lucht', 'Lucht zoals buiten', 'Licht of donker met de zon en maan op hun echte plek'],
+      ['lucht', 'Lucht zoals buiten', 'De achtergrond volgt de lucht boven Heiloo: dag, schemer of nacht'],
       ['opdracht', 'Opdrachtbalk', 'Ctrl+K of /: typ wat Atlas moet doen, zoals ‘woonkamer uit’'],
-      ['spraak', 'Spraakbol', 'Onderin: tik en spreek een opdracht in'],
-      ['sneltoetsen', 'Sneltoetsen', '1 t/m 4 voor de schermen, pijltjes voor de verdiepingen'],
+      ['sneltoetsen', 'Sneltoetsen', '1 t/m 4 voor de tabbladen'],
     ],
   ],
 ];
@@ -184,6 +176,12 @@ function periodeRij(naam: string, uitleg: string, p: Periode, bewaar: (p: Period
   return rij;
 }
 
+let openen: ((tab?: string) => void) | null = null;
+/** Opent het tandwiel, eventueel op een tabblad: scherm, data, meldingen, knoppen of koppelingen. */
+export function openInstellingen(tab?: string) {
+  openen?.(tab);
+}
+
 export function instellingen(terug: { google: () => void; opgeslagen: (inst: Instellingen) => void }) {
   const venster = document.getElementById('instellingen') as HTMLDialogElement;
   const inhoud = document.getElementById('instellingen-inhoud')!;
@@ -203,68 +201,62 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
       return null;
     }
 
+    // Profiel: je naam voor de begroeting. Later komen hier ook andere accounts.
+    const profiel = maak('section', 'inst-sectie');
+    profiel.append(maak('h3', 'lbl', 'PROFIEL'), maak('p', 'muted klein', 'Je naam staat alleen op je eigen server en wordt gebruikt voor de begroeting op Vandaag.'));
+    const naamVorm = maak('form', 'inst-rij');
+    const naamVeld = maak('input', 'inst-veld');
+    naamVeld.value = inst.profiel?.naam ?? '';
+    naamVeld.maxLength = 40;
+    naamVeld.placeholder = 'Je naam';
+    naamVeld.setAttribute('aria-label', 'Je naam');
+    naamVeld.autocomplete = 'given-name';
+    const naamOpslaan = knop('Opslaan');
+    naamOpslaan.type = 'submit';
+    const naamStatus = maak('p', 'muted klein');
+    naamStatus.setAttribute('role', 'status');
+    naamVorm.append(naamVeld, naamOpslaan);
+    naamVorm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        inst = await bewaar({ profiel: { naam: naamVeld.value } });
+        naamStatus.textContent = 'Opgeslagen.';
+      } catch (fout) {
+        naamStatus.textContent = (fout as Error).message;
+      }
+    });
+    profiel.append(naamVorm, naamStatus);
+
     const rust = maak('section', 'inst-sectie');
-    rust.append(maak('h3', 'lbl', 'RUST EN OVERZICHT'), maak('p', 'muted klein', 'Kies hoeveel je in één oogopslag ziet. De rest blijft met één klik bereikbaar. Instellingen worden op de server bewaard, voor pc en telefoon.'));
+    rust.append(maak('h3', 'lbl', 'WEERGAVE'), maak('p', 'muted klein', 'Licht of donker volgt je pc of telefoon. Instellingen worden op de server bewaard, voor pc en telefoon.'));
     const bewaarW = async (deel: Partial<Instellingen['weergave']>) => { inst = await bewaar({ weergave: deel }); };
     rust.append(
-      schakelaarRij('Rustige vormgeving', inst.weergave.rustig, (aan) => bewaarW({ rustig: aan }), 'Minder gloed en details; meer ruimte tussen onderdelen'),
-      schakelaarRij('Animaties en automatisch draaien', inst.weergave.beweging, (aan) => bewaarW({ beweging: aan }), 'Uit: een stilstaand huis en directe overgangen. Je systeemvoorkeur voor minder beweging blijft leidend'),
+      schakelaarRij('Animaties', inst.weergave.beweging, (aan) => bewaarW({ beweging: aan }), 'Uit: directe overgangen. Je systeemvoorkeur voor minder beweging blijft leidend'),
     );
-    for (const [sleutel, naam] of [['agendaAantal', 'Afspraken in één oogopslag'], ['mailAantal', 'Mails in één oogopslag']] as const) {
-      const rij = maak('div', 'lamp');
-      const keuze = maak('select', 'kamer-keuze');
-      keuze.setAttribute('aria-label', naam);
-      for (const n of [1, 3, 5]) keuze.append(Object.assign(maak('option', undefined, `${n} ${n === 1 ? 'regel' : 'regels'}`), { value: String(n) }));
-      keuze.value = String(inst.weergave[sleutel]);
-      keuze.addEventListener('change', async () => {
-        try { await bewaarW({ [sleutel]: Number(keuze.value) }); }
-        catch { keuze.value = String(inst.weergave[sleutel]); meldFout('Bewaren lukte niet'); }
-      });
-      rij.append(maak('div', 'lamp-info', naam), keuze);
-      rust.append(rij);
-    }
-    const basis = knop('Rustige basisindeling', 'knop zacht');
-    const basisStatus = maak('p', 'muted klein');
-    basisStatus.setAttribute('role', 'status');
-    basis.addEventListener('click', async () => {
-      basis.disabled = true;
-      try {
-        inst = await bewaar({ weergave: { rustig: true, agendaAantal: 1, mailAantal: 3 }, ingevouwen: [...new Set([...inst.ingevouwen, 'tijdlijn', 'energie', 'frigate', 'media', 'camera', 'favorieten'])] });
-        await teken();
-      } catch { basisStatus.textContent = 'Bewaren lukte niet. Probeer opnieuw.'; }
-      finally { basis.disabled = false; }
-    });
-    rust.append(basis, maak('p', 'muted klein', 'Vouwt camera, tijdlijn, energie, media en favorieten in op Overzicht. Alle blokken blijven afzonderlijk uit te vouwen en aan of uit te zetten.'), basisStatus);
 
     const blokken = maak('section', 'inst-sectie');
     blokken.append(
-      maak('h3', 'lbl', 'BLOKKEN'),
-      maak('p', 'muted klein', 'Staat het huis uit, dan gaat het naar de achtergrond. Met de huisknop bovenin haal je het weer naar voren. Lege blokken verdwijnen vanzelf.'),
+      maak('h3', 'lbl', 'BRIEFING EN ONDERDELEN'),
+      maak('p', 'muted klein', 'Kies waar de briefing over gaat en welke onderdelen je ziet. Wat niet gekoppeld is, slaat Atlas vanzelf over.'),
     );
-    for (const [groep, lijst] of BLOKGROEPEN) {
+    for (const [i, [groep, lijst]] of BLOKGROEPEN.entries()) {
       const raster = maak('div', 'inst-raster');
       for (const [id, naam, uitleg] of lijst)
         raster.append(schakelaarRij(naam, inst.blokken[id] !== false, async (aan) => void (inst = await bewaar({ blokken: { [id]: aan } })), uitleg));
       const details = maak('details', 'inst-details');
+      // De briefing staat open: daar kom je met Briefing aanpassen.
+      details.open = i === 0;
       details.append(maak('summary', undefined, groep), raster);
       blokken.append(details);
     }
-
-    const standen = maak('section', 'inst-sectie');
-    standen.append(
-      maak('h3', 'lbl', 'OCHTEND EN AVOND'),
-      maak('p', 'muted klein', 'In de ochtendstand staat je dag bovenaan. In de avondstand wordt het rustig: alleen de kamer, de camera en de knoppen, met wat er morgen is.'),
-      periodeRij('Ochtendstand', 'Je agenda en wat belangrijk is groot bovenaan', inst.standen.ochtend, async (p) => void (inst = await bewaar({ standen: { ...inst.standen, ochtend: p } }))),
-      periodeRij('Avondstand', 'Rust: geen mail en agenda, wel morgen in één regel', inst.standen.avond, async (p) => void (inst = await bewaar({ standen: { ...inst.standen, avond: p } }))),
-    );
 
     const start = maak('section', 'inst-sectie');
     start.append(maak('h3', 'lbl', 'STARTSCHERM'));
     for (const [soort, naam] of [['breed', 'Op de pc'], ['smal', 'Op de telefoon']] as const) {
       const rij = maak('div', 'lamp');
       const segment = maak('div', 'segment inst-keuze');
-      const knoppen = (['thuis', 'overzicht'] as const).map((scherm) => {
-        const k = knop(scherm === 'thuis' ? 'Thuis' : 'Overzicht', '');
+      const knoppen = (['vandaag', 'huis', 'cameras', 'media'] as const).map((scherm) => {
+        const k = knop({ vandaag: 'Vandaag', huis: 'Huis', cameras: 'Camera’s', media: 'Media' }[scherm], '');
         k.setAttribute('aria-pressed', String(inst.start[soort] === scherm));
         k.addEventListener('click', async () => {
           inst = await bewaar({ start: { ...inst.start, [soort]: scherm } });
@@ -376,7 +368,7 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
     const assistent = maak('section', 'inst-sectie');
     assistent.append(
       maak('h3', 'lbl', 'SPRAAK EN AI'),
-      maak('p', 'muted klein', 'Ctrl+Spatie of de spraakbol: meteen spreken. De AI bedient zelf niets; hij helpt zinnen begrijpen en beantwoordt vragen, over je dag en huis maar ook algemene vragen. Je kunt doorvragen.'),
+      maak('p', 'muted klein', 'Met een AI verschijnt onderin de balk Vraag Atlas; Ctrl+K werkt altijd. De AI bedient zelf niets; hij helpt zinnen begrijpen en beantwoordt vragen, over je dag en huis maar ook algemene vragen. Je kunt doorvragen.'),
     );
     const lokaalA = { ...inst.assistent };
     const bewaarA = async (deel: Partial<Instellingen['assistent']>) => {
@@ -409,7 +401,7 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
     assistent.append(maak('p', 'muted klein', 'Over mij: wat de AI over je mag weten, zodat antwoorden beter passen.'), overMij, overMijOpslaan, overMijMelding);
 
     return {
-      scherm: [rust, start, standen, assistent, blokken],
+      scherm: [profiel, blokken, start, rust, assistent],
       data: [data, vertrek],
       meldingen: [await tekenMeldingen(inst, (nieuw) => (inst = nieuw)), await tekenWeg(inst, (nieuw) => (inst = nieuw))],
       knoppen: [await tekenSnelkoppelingen(inst)],
@@ -446,10 +438,10 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
     return sectie;
   }
 
-  /** De knoppen onderin: volgorde en weghalen. Toevoegen gaat met de punaise bij Apparaten. */
+  /** De tegels op Vandaag: volgorde en weghalen. Toevoegen gaat met Bewerken op Vandaag of met de ster bij Alle apparaten. */
   async function tekenSnelkoppelingen(inst: Instellingen) {
     const sectie = maak('section', 'inst-sectie');
-    sectie.append(maak('h3', 'lbl', 'KNOPPEN ONDERIN'));
+    sectie.append(maak('h3', 'lbl', 'VASTGEZET OP VANDAAG'));
     let namen = new Map<string, string>();
     try {
       const data = (await (await fetch('/api/apparaten')).json()) as { ruimtes: { apparaten: { id: string; naam: string }[] }[]; overig: { id: string; naam: string }[] };
@@ -459,9 +451,9 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
     }
     const lijst = maak('div');
     const teken = () => {
-      const ids = inst.snelkoppelingen;
+      const ids = inst.favorieten;
       if (!ids.length) {
-        lijst.replaceChildren(maak('p', 'muted klein', 'Nu staan alle scènes onderin. Kies zelf knoppen met de punaise bij een lamp, schakelaar of scène in Apparaten.'));
+        lijst.replaceChildren(maak('p', 'muted klein', 'Nog niets vastgezet. Kies tegels met Bewerken op Vandaag, of met de ster bij Huis › Alle apparaten.'));
         return;
       }
       lijst.replaceChildren(
@@ -470,11 +462,11 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
           rij.append(maak('div', 'lamp-info', namen.get(id) ?? id));
           const knoppen = maak('div', 'inst-rij');
           const zet = async (nieuw: string[]) => {
-            inst = await bewaar({ snelkoppelingen: nieuw });
+            inst = await bewaar({ favorieten: nieuw });
             teken();
           };
           const omhoog = knop('↑', 'knop zacht');
-          omhoog.setAttribute('aria-label', `${namen.get(id) ?? id} naar links`);
+          omhoog.setAttribute('aria-label', `${namen.get(id) ?? id} eerder zetten`);
           omhoog.disabled = i === 0;
           omhoog.addEventListener('click', () => zet(ids.map((x, j) => (j === i - 1 ? id : j === i ? ids[i - 1] : x))));
           const weg = knop('×', 'knop zacht');
@@ -748,7 +740,7 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
     ['scherm', 'Weergave'],
     ['data', 'Data'],
     ['meldingen', 'Meldingen'],
-    ['knoppen', 'Knoppen'],
+    ['knoppen', 'Vastgezet'],
     ['koppelingen', 'Koppelingen'],
   ] as const;
   type Tab = (typeof TABS)[number][0];
@@ -925,15 +917,13 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
     sectie.append(ontkoppel);
   }
 
-  document.getElementById('tandwiel')!.addEventListener('click', () => {
-    venster.showModal();
-    teken();
-  });
-  document.getElementById('meldingen-knop')!.addEventListener('click', () => {
-    tab = 'meldingen';
-    venster.showModal();
-    teken();
-  });
+  openen = (gekozen) => {
+    if (gekozen && TABS.some(([id]) => id === gekozen)) tab = gekozen as Tab;
+    if (!venster.open) venster.showModal();
+    void teken();
+  };
+  document.getElementById('tandwiel')!.addEventListener('click', () => openen?.());
+  document.getElementById('meldingen-knop')?.addEventListener('click', () => openen?.('meldingen'));
   document.getElementById('instellingen-sluit')!.addEventListener('click', () => venster.close());
   // Klikken naast het venster sluit het ook.
   venster.addEventListener('click', (e) => e.target === venster && venster.close());

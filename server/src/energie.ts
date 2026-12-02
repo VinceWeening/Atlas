@@ -1,6 +1,7 @@
 // Energie en klimaat: wat het huis nu verbruikt, wat het vandaag verbruikte en hoe warm en vochtig elke ruimte is.
 // Atlas zoekt de meters zelf in Home Assistant op soort en naam, zodat er niets ingesteld hoeft te worden. Een P1-meter
 // (DSMR, HomeWizard) geeft stroom en gas; zonnepanelen geven opwek.
+import { isRuimteTemperatuur } from './ha.js';
 
 export type Energie = {
   bron: 'home-assistant' | 'voorbeeld';
@@ -110,7 +111,8 @@ export function energieUit(toestanden: Toestand[], ruimtes: Ruimte[], meters: Me
     : null;
 
   const meet = (eigen: Toestand[], klasse: string) => {
-    const t = eigen.find((x) => x.entity_id.startsWith('sensor.') && soort(x) === klasse && getal(x) != null);
+    // Bij temperatuur alleen sensoren van de ruimte zelf, niet de warmte van een NAS of een horloge.
+    const t = eigen.find((x) => x.entity_id.startsWith('sensor.') && soort(x) === klasse && getal(x) != null && (klasse !== 'temperature' || isRuimteTemperatuur(x)));
     return t ? rond(getal(t)) : null;
   };
   const kamers = ruimtes

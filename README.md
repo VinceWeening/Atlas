@@ -9,7 +9,7 @@ Het plan in fases staat in het projectdocument "Atlas – plan in fases", de sti
 | Deel | Map | Draait op |
 | --- | --- | --- |
 | Server: haalt gegevens op en serveert het scherm | `server/` | ZimaOS (Docker) |
-| Webscherm: het overzicht met het huis in 3D | `web/` | Wordt door de server geserveerd |
+| Webscherm: Vandaag, Huis, Camera's en Media in de Glas-vormgeving | `web/` | Wordt door de server geserveerd |
 | Windows-app: venster, systeemvak, autostart | `desktop/` | Je pc |
 
 De pc-app bewaart geen inloggegevens. Hij opent alleen de pagina van de server. Telefoon en TV kunnen later dezelfde pagina openen via Tailscale.
@@ -114,13 +114,13 @@ Atlas staat dan op `https://<naam-van-je-server>.<jouw-tailnet>.ts.net`. Zet dat
 - **Ochtendstand** (standaard 6:00 tot 10:00): een begroeting met je afspraken en de eerstvolgende deadline bovenaan.
 - **Avondstand** (standaard 21:00 tot 1:00): alleen nog de kamer, de camera en de knoppen, met wat er morgen is.
 - **Lucht zoals buiten**: de achtergrond is licht, schemerig of donker zoals het nu in Heiloo is, met de zon of de maan (in de juiste fase) op hun plek.
-- **Stille uren** (bij Meldingen, standaard uit): geen meldingen op pc of telefoon. Wat de camera's zagen, staat wel in **Vandaag gezien** op Overzicht en bij Camera's.
+- **Stille uren** (bij Meldingen, standaard uit): geen meldingen op pc of telefoon. Wat de camera's zagen, staat wel in **Vandaag gezien** bij Camera's › Terugkijken.
 
 Alles is aan en uit te zetten in het tandwiel, en de tijden zijn aan te passen.
 
 ## Energie en klimaat
 
-Het blok **Energie en klimaat** op Overzicht zoekt de meters zelf in Home Assistant: een P1-meter (DSMR of HomeWizard) voor stroom en teruglevering, de gasmeter, zonnepanelen (SolarEdge, omvormer) voor opwek, de eerste thermostaat (`climate.*`) en per ruimte de temperatuur en luchtvochtigheid. Het verbruik van vandaag is de meterstand nu min die om middernacht, uit de geschiedenis van Home Assistant. Slimme stekkers telt Atlas bewust niet mee als "het huis". Zonder meters of sensoren verdwijnt het blok vanzelf.
+De server levert **energie en klimaat** via `/api/energie` (in de Glas-vormgeving staat dit nog niet op een scherm). Atlas zoekt de meters zelf in Home Assistant: een P1-meter (DSMR of HomeWizard) voor stroom en teruglevering, de gasmeter, zonnepanelen (SolarEdge, omvormer) voor opwek, de eerste thermostaat (`climate.*`) en per ruimte de temperatuur en luchtvochtigheid. Het verbruik van vandaag is de meterstand nu min die om middernacht, uit de geschiedenis van Home Assistant. Slimme stekkers telt Atlas bewust niet mee als "het huis". Zonder meters of sensoren verdwijnt het blok vanzelf.
 
 ## Opdrachtbalk en spraak
 
@@ -146,7 +146,7 @@ Kijk bij Tandwiel › Koppelingen › **Ruimte voor spraak en AI** of het past: 
 
 Wat het dan doet:
 
-- **Spreken**: Ctrl+Spatie of de spraakbol. Atlas neemt op tot je even stil bent, Whisper maakt er tekst van, en de opdracht wordt uitgevoerd. Elke server die `/v1/audio/transcriptions` kent werkt.
+- **Spreken**: Ctrl+Spatie. Atlas neemt op tot je even stil bent, Whisper maakt er tekst van, en de opdracht wordt uitgevoerd. Elke server die `/v1/audio/transcriptions` kent werkt.
 - **Onbekende zinnen**: "maak het donker in de woonkamer" herschrijft het model naar een zin die Atlas kent ("woonkamer uit"), en dat zie je erbij staan.
 - **Vragen**: "wat staat er vandaag nog?", "moet ik een jas aan?", "wanneer moet ik weg?", maar ook gewone vragen als "hoe lang kook ik een ei?" of "leg uit hoe een warmtepomp werkt". Het model krijgt een kort overzicht van je agenda, belangrijke mail, het weer, de lampen, energie, afval en wie er thuis is. Gesproken antwoordt het kort; getypt mag het wat langer. Je kunt doorvragen ("en morgen?"): Atlas onthoudt het gesprek tien minuten, of tot je op **Nieuw gesprek** klikt. Onder elk antwoord staat waar het vandaan komt.
 
@@ -161,9 +161,9 @@ Een klein lokaal model weet weinig van de wereld. Voor echte algemene vragen, en
 
 Kosten: standaard `claude-opus-5-5`, ongeveer een cent per vraag, en een paar cent als Claude iets op internet opzoekt. Wil je het zuiniger, zet `ANTHROPIC_MODEL` op `claude-haiku-5-5` (een fractie daarvan, iets minder slim). Let op: bij een vraag gaat het overzicht van agenda, mailonderwerpen en huis mee naar Anthropic. Wil je dat niet, zet dan in het tandwiel bij **Spraak en AI** de schakelaar **Claude via internet** uit; met Ollama erbij antwoordt dan de lokale AI. Bij **Over mij** in hetzelfde stuk schrijf je een paar regels over jezelf (werk, sport, wat je eet), zodat de antwoorden beter bij je passen. Dat blijft op de server en komt niet in de code.
 
-## Het draaibare 3D-huis
+## Glas-vormgeving
 
-Kies naast het huis **Draai** voor een echt 3D-model (three.js): slepen draait, scrollen zoomt, klikken kiest een ruimte. Ruimtes met licht aan gloeien warm. Het model gebruikt dezelfde indeling als de plattegrond (`web/src/huis.ts`), dus de echte indeling komt er vanzelf in te staan. Het model wordt pas geladen als je Draai kiest.
+Atlas heeft vier tabbladen: **Vandaag** (begroeting, briefing, energie en je vastgezette tegels), **Huis** (ruimtes, scènes en Alle lampen uit), **Camera's** en **Media**. Tegels: tik is aan/uit, vegen over een lamp dimt, lang drukken of rechtsklikken opent de details. Je naam voor de begroeting vul je in bij de profielknop › Weergave › Profiel; die staat alleen op je eigen server. Ontwerpkeuzes staan in `docs/design.md`. Het woningmodel uit de cockpitversie is vervallen.
 
 ## Controleren wat werkt
 
@@ -180,7 +180,7 @@ Tandwiel › Koppelingen › **Wat Atlas vindt** laat per onderdeel zien of het 
 Het tandwiel heeft tabbladen: Scherm, Data, Meldingen, Knoppen en Koppelingen.
 
 - **Blokken**: zet elk blok aan of uit, ook het huis. Staat het huis uit, dan gaat het naar de achtergrond; met de knop "Huis" bovenin haal je het weer naar voren.
-- **Startscherm**: kies per apparaat tussen Thuis (huis met blokken eromheen) en Overzicht (alleen blokken in een raster). Standaard is dat Thuis op de pc en Overzicht op de telefoon.
+- **Startscherm**: kies per apparaat Vandaag, Huis, Camera's of Media. Standaard is dat Vandaag; een oude keuze voor Thuis of Overzicht opent ook op Vandaag.
 - **Belangrijke data**: deadlines (alleen een datum) en periodes (van en t/m, met voortgangsbalk). Ze staan in het blok Belangrijk.
 
 Alles wordt op de server bewaard in het volume `atlas-data`, dus pc en telefoon laten hetzelfde zien.
@@ -189,7 +189,7 @@ Alles wordt op de server bewaard in het volume `atlas-data`, dus pc en telefoon 
 
 ### Rust en meldingen
 
-Onder **Instellingen → Scherm → Rust en overzicht** kies je rustige vormgeving, beweging aan/uit en 1, 3 of 5 regels voor agenda en mail. Met **Rustige basisindeling** vouw je extra kaarten in op Overzicht; je kunt elk blok daarna zelf uitvouwen of aan/uit zetten. Bestaande blokkeuzes blijven behouden totdat je die knop gebruikt.
+Onder **profielknop → Weergave** kies je per onderwerp waar de briefing over gaat (weer, agenda, vertrek, mail, energie, belangrijke data, afval) en of animaties aan staan. Wat niet gekoppeld is, slaat de briefing stil over. Bestaande blokkeuzes blijven behouden.
 
 De knop **Meldingen** in de bovenbalk opent direct de meldingsinstellingen. Pop-ups in de pagina, Windows-meldingen en telefoonmeldingen hebben eigen schakelaars. Pauzeer meldingen voor één of acht uur, hervat ze, stel stille uren in en kies een pop-upduur van 4, 8 of 12 seconden. Per ophaalronde verschijnt maximaal één pop-up; bij meerdere gebeurtenissen zie je het aantal. Camera's, personen, zones en gezichtsfilters staan onder een uitklapbaar onderdeel. Stille en gepauzeerde cameragebeurtenissen blijven in Vandaag gezien beschikbaar. Een expliciete testmelding omzeilt de stilte, maar respecteert uitgeschakelde kanalen.
 
@@ -205,11 +205,11 @@ npm run dev                     # alleen het scherm, met live herladen (server a
 
 De Windows-app bouw je op Windows met `cd desktop && npm install && npm run build` (Rust en Node nodig).
 
-## Vernieuwde cockpit
+## Glas: home-app en assistent
 
-Op de pc staat een compacte navigatieconsole bovenaan; op de telefoon staat de navigatie onderin. Thuis heeft een centraal woningmodel met cyaan glaswanden, warme lichtvlakken en subtiele HUD-ringen. Dagpanelen staan links, kamerbediening en camera rechts. Op smalle schermen stapelen de panelen. Apparaten gebruikt een raster met grote aanraakvlakken. De bestaande keuzes voor blokken, startscherm, avondstand en beweging blijven gelden.
+Op de pc staat een glazen tabbalk bovenaan; op de telefoon zweeft die onderin. Licht en donker volgen je pc of telefoon. Minder beweging, minder transparantie en meer contrast worden gerespecteerd.
 
-De ontwerpkeuzes en themarollen staan in [het ontwerpdocument](docs/design.md). De rustige stand behoudt dezelfde cockpit, met minder atmosferische effecten. Bewegingsvoorkeuren gelden ook voor de nieuwe vormgeving.
+De ontwerpkeuzes staan in [het ontwerpdocument](docs/design.md).
 
 Camera’s hebben een groot geselecteerd beeld en een camerakeuze. Het hele bronbeeld blijft zichtbaar. **Momentopname** en de tijd van de laatste succesvolle opname maken duidelijk hoe actueel het beeld is. Een mislukte verversing behoudt het vorige beeld van dezelfde camera; wisselen naar een andere camera wist het oude beeld direct.
 
