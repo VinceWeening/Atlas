@@ -1,5 +1,6 @@
 // Het tandwiel: blokken aan/uit, startscherm, belangrijke data en de Google-koppeling.
 import { meldFout } from './melding';
+import { kiesUiterlijk, uiterlijk, type Thema } from './uiterlijk';
 
 type Scherm = 'vandaag' | 'huis' | 'cameras' | 'media';
 export type Datum = { id: string; titel: string; datum: string; van: string | null };
@@ -228,7 +229,20 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
     profiel.append(naamVorm, naamStatus);
 
     const rust = maak('section', 'inst-sectie');
-    rust.append(maak('h3', 'lbl', 'WEERGAVE'), maak('p', 'muted klein', 'Licht of donker volgt je pc of telefoon. Instellingen worden op de server bewaard, voor pc en telefoon.'));
+    rust.append(maak('h3', 'lbl', 'KLEUREN EN WEERGAVE'), maak('p', 'muted klein', 'Kleuren en transparantie kies je per apparaat. De overige instellingen gelden voor pc en telefoon samen.'));
+    const kleurRij = maak('label', 'lamp');
+    kleurRij.append(maak('span', 'lamp-info', 'Kleurmodus'));
+    const kleur = maak('select', 'inst-veld inst-thema');
+    for (const [waarde, naam] of [['systeem', 'Volg systeem'], ['licht', 'Licht'], ['donker', 'Donker']]) kleur.add(new Option(naam, waarde));
+    kleur.value = uiterlijk().thema;
+    const kleurStatus = maak('p', 'muted klein');
+    kleurStatus.setAttribute('role', 'status');
+    const kleurBewaren = (gelukt: boolean) => { kleurStatus.textContent = gelukt ? 'Opgeslagen op dit apparaat.' : 'Toegepast. Je browser kan de keuze niet bewaren voor de volgende keer.'; };
+    kleur.addEventListener('change', () => kleurBewaren(kiesUiterlijk({ thema: kleur.value as Thema })));
+    kleurRij.append(kleur);
+    rust.append(kleurRij, schakelaarRij('Minder transparantie', uiterlijk().minderGlas, async (aan) => {
+      kleurBewaren(kiesUiterlijk({ minderGlas: aan }));
+    }, 'Vaste achtergronden maken tekst en knoppen beter leesbaar. Je systeemvoorkeur blijft leidend.'), kleurStatus);
     const bewaarW = async (deel: Partial<Instellingen['weergave']>) => { inst = await bewaar({ weergave: deel }); };
     rust.append(
       schakelaarRij('Animaties', inst.weergave.beweging, (aan) => bewaarW({ beweging: aan }), 'Uit: directe overgangen. Je systeemvoorkeur voor minder beweging blijft leidend'),
@@ -401,7 +415,7 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
     assistent.append(maak('p', 'muted klein', 'Over mij: wat de AI over je mag weten, zodat antwoorden beter passen.'), overMij, overMijOpslaan, overMijMelding);
 
     return {
-      scherm: [profiel, blokken, start, rust, assistent],
+      scherm: [profiel, rust, start, blokken, assistent],
       data: [data, vertrek],
       meldingen: [await tekenMeldingen(inst, (nieuw) => (inst = nieuw)), await tekenWeg(inst, (nieuw) => (inst = nieuw))],
       knoppen: [await tekenSnelkoppelingen(inst)],
