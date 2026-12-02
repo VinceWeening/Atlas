@@ -715,6 +715,43 @@ body { font-family: var(--sans); color: var(--g-tekst); background: var(--grond)
 .g-app dialog.gl::backdrop { background: rgba(4, 6, 12, 0.42); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
 .g-app dialog .gl-in { background: transparent; }
 .g-app dialog .kamer-naam { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+/* Op telefoon is de afstandsbediening een eigen scherm. De kop blijft bij scrollen bereikbaar. */
+@media (max-width: 600px), (max-height: 500px) and (pointer: coarse) {
+  .g-app dialog.gl.tv-dialog {
+    inset: 0;
+    margin: 0;
+    width: 100vw;
+    max-width: none;
+    height: 100%;
+    height: 100dvh;
+    max-height: none;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: var(--g-mat-vast);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .g-app .tv-dialog .paneel {
+    min-height: 100%;
+    align-content: start;
+    padding: 0 max(16px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  }
+  .g-app .tv-dialog .tv-kop {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    margin: 0;
+    padding-block: max(12px, env(safe-area-inset-top)) 12px;
+    background: var(--g-mat-vast);
+  }
+  .g-app .tv-dialog .tv-sluit {
+    color: var(--g-tekst);
+    background: var(--g-mat);
+    border-color: var(--g-mat-rand);
+  }
+  html:has(.g-app #tv-dialog[open]) { overflow: hidden; }
+}
 .g-app .lbl { font-family: var(--sans); font-size: 12px; font-weight: 650; letter-spacing: 0.06em; color: var(--g-tekst-2); }
 .g-app .knop {
   min-height: 36px;
