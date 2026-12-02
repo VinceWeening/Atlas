@@ -161,6 +161,7 @@ export function startOpdracht(opties: Opties) {
     opname?.stop();
     if (venster.open) venster.close();
   }
+  document.getElementById('opdracht-sluit')!.addEventListener('click', sluit);
 
   /** Een kort antwoord hardop, alleen als de opdracht ook gesproken was. */
   function spreek(tekst: string) {
