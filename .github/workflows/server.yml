@@ -4,27 +4,51 @@ on:
   push:
     branches: [main]
   pull_request:
-    paths: ['web/**', 'server/**', 'package*.json', 'Dockerfile', 'tests/**', '.github/workflows/server.yml']
+    paths: ['web/**', 'server/**', 'package*.json', 'Dockerfile', '.dockerignore', 'tests/**', '.github/workflows/server.yml']
   workflow_dispatch:
 
 permissions:
   contents: read
-  packages: write
+
+# Nieuwe PR-commits vervangen achterhaalde controles; publicaties worden netjes na elkaar uitgevoerd.
+concurrency:
+  group: server-image-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  bouwen:
+  controle:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm ci --no-audit --no-fund
       - run: npm run build
       - run: npm test
-      - uses: docker/setup-qemu-action@v3
+
+  bouwen:
+    needs: controle
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ${{ github.event_name == 'pull_request' && 'atlas-test:latest' || format('ghcr.io/vinceweening/atlas:{0}-{1}', github.sha, matrix.arch) }}
+    steps:
+      - uses: actions/checkout@v4
+      # Iedere architectuur bouwt op een eigen native runner, zonder QEMU-emulatie.
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         if: github.event_name != 'pull_request'
@@ -35,8 +59,50 @@ jobs:
       - uses: docker/build-push-action@v6
         with:
           context: .
-          # ZimaOS draait op x86 en ARM-apparaten, dus beide.
-          platforms: linux/amd64,linux/arm64
+          platforms: linux/${{ matrix.arch }}
           push: ${{ github.event_name != 'pull_request' }}
+          load: ${{ github.event_name == 'pull_request' }}
           build-args: ATLAS_VERSION=${{ github.sha }}
-          tags: ghcr.io/vinceweening/atlas:latest
+          tags: ${{ env.IMAGE }}
+          cache-from: type=gha,scope=atlas-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=atlas-${{ matrix.arch }}
+      - name: Controleer de gebouwde server
+        env:
+          EXPECTED_VERSION: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          trap 'docker logs atlas-test; docker rm -f atlas-test >/dev/null' EXIT
+          docker run -d --name atlas-test -p 127.0.0.1:8790:8790 "$IMAGE"
+          for poging in {1..20}; do
+            if curl -fsS http://127.0.0.1:8790/api/health | grep -F "$EXPECTED_VERSION"; then
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 1
+
+  publiceren:
+    if: github.event_name != 'pull_request'
+    needs: bouwen
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      packages: write
+    steps:
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # latest verschijnt pas als beide architecturen gebouwd én gestart zijn.
+      - name: Publiceer beide architecturen als één image
+        env:
+          VERSION: ${{ github.sha }}
+        run: |
+          docker buildx imagetools create \
+            --tag ghcr.io/vinceweening/atlas:latest \
+            --tag "ghcr.io/vinceweening/atlas:$VERSION" \
+            "ghcr.io/vinceweening/atlas:$VERSION-amd64" \
+            "ghcr.io/vinceweening/atlas:$VERSION-arm64"
+          docker buildx imagetools inspect ghcr.io/vinceweening/atlas:latest
