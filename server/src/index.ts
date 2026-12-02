@@ -3,8 +3,9 @@ import { existsSync } from 'node:fs';
 import { Readable } from 'node:stream';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import Fastify from 'fastify';
+import Fastify, { type FastifyReply } from 'fastify';
 import fastifyStatic from '@fastify/static';
+import { FilmFout, Films, aanvraagVerzoek, speelVerzoek, zoekterm } from './films.js';
 import { Google, type Afspraak } from './google.js';
 import { BEDIENBAAR, HomeAssistant, MEDIA_ACTIES, TV_APPS, TV_TOETSEN, type MediaActie, type TvApp, type TvToets, haInstellingen } from './ha.js';
 import { SOORTEN, instellingen, zetInstellingen } from './instellingen.js';
@@ -206,6 +207,59 @@ app.get<{ Params: { id: string } }>('/api/apps/jellyfin/beeld/:id', async (reque
   const beeld = await apps.jellyfinBeeld(request.params.id).catch(() => null);
   if (!beeld) return reply.code(404).send({ fout: 'Geen beeld' });
   return reply.header('cache-control', 'max-age=86400').type(beeld.type).send(beeld.data);
+});
+
+// Films en series op Media: zoeken in de eigen bibliotheek en Seerr, posters via Atlas, afspelen op de tv en aanvragen.
+// Zonder Home Assistant en zonder sleutels (de proefversie) zijn het voorbeeldtitels en gebeurt er niets echt.
+const filmsProef = !ha && !process.env.JELLYFIN_KEY?.trim() && !process.env.SEERR_KEY?.trim();
+const films = new Films(apps.jellyfin, apps.seerr, app.log, filmsProef);
+if (filmsProef) app.log.info('Geen Home Assistant en geen Jellyfin- of Seerr-sleutel: films en series tonen voorbeeldtitels.');
+
+function filmFout(reply: FastifyReply, fout: unknown, bericht: string) {
+  if (fout instanceof FilmFout) return reply.code(fout.status).send({ fout: fout.message });
+  app.log.warn(fout);
+  return reply.code(502).send({ fout: bericht });
+}
+
+app.get<{ Querystring: { q?: unknown } }>('/api/films/zoek', async (request, reply) => {
+  const q = zoekterm(request.query.q);
+  if (!q) return reply.code(400).send({ fout: 'Typ 2 tot 120 tekens' });
+  try {
+    return reply.header('cache-control', 'no-store').send(await films.zoek(q));
+  } catch (fout) {
+    return filmFout(reply, fout, 'Jellyfin en Seerr reageren niet. Controleer de koppeling.');
+  }
+});
+
+app.get<{ Params: { bron: string; id: string } }>('/api/films/poster/:bron/:id', async (request, reply) => {
+  try {
+    const beeld = await films.poster(request.params.bron, request.params.id);
+    if (!beeld) return reply.code(404).send({ fout: 'Geen poster' });
+    return reply.header('cache-control', 'private, max-age=86400').type(beeld.type).send(beeld.data);
+  } catch (fout) {
+    if (fout instanceof FilmFout) return filmFout(reply, fout, fout.message);
+    return reply.code(404).send({ fout: 'Geen poster' });
+  }
+});
+
+app.post('/api/films/speel', { bodyLimit: 1024 }, async (request, reply) => {
+  const verzoek = speelVerzoek(request.body);
+  if (!verzoek) return reply.code(400).send({ fout: 'Ongeldige titel' });
+  try {
+    return await films.speel(verzoek.id);
+  } catch (fout) {
+    return filmFout(reply, fout, 'Jellyfin kon dit niet op de tv starten');
+  }
+});
+
+app.post('/api/films/aanvraag', { bodyLimit: 1024 }, async (request, reply) => {
+  const verzoek = aanvraagVerzoek(request.body);
+  if (!verzoek) return reply.code(400).send({ fout: 'Ongeldige aanvraag' });
+  try {
+    return await films.vraagAan(verzoek);
+  } catch (fout) {
+    return filmFout(reply, fout, 'Seerr kon dit niet aanvragen');
+  }
 });
 
 app.get('/api/apparaten', async (_request, reply) => {

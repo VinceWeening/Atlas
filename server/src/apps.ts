@@ -26,8 +26,9 @@ type JellyItem = {
 
 export class Apps {
   private readonly frigate: Dienst;
-  private readonly jellyfin: Dienst;
-  private readonly seerr: Dienst;
+  /** Ook gebruikt door films en series op Media, zodat Atlas Jellyfin en Seerr maar één keer zoekt. */
+  readonly jellyfin: Dienst;
+  readonly seerr: Dienst;
   private readonly sonarr: Dienst;
   private readonly radarr: Dienst;
   private jellyGebruiker: string | null = null;
