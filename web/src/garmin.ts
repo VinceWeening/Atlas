@@ -38,8 +38,13 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, klasse: string, tekst
 }
 
 const getal = (n: number | null) => (n == null ? '—' : n.toLocaleString('nl-NL'));
-const tijd = (iso: string) =>
-  new Date(iso).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Amsterdam' });
+const dag = (d: Date) => d.toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', timeZone: 'Europe/Amsterdam' });
+/** Kloktijd; een sync van een andere dag krijgt de datum erbij, zodat oude waarden niet als vandaag lezen. */
+const tijd = (iso: string) => {
+  const d = new Date(iso);
+  const klok = d.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Amsterdam' });
+  return dag(d) === dag(new Date()) ? klok : `${dag(d)} ${klok}`;
+};
 
 /** De inhoud van de Energie-kaart op Vandaag. */
 export function garminKaart(g: Garmin) {
