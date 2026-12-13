@@ -71,6 +71,7 @@ def main():
     for naam, maat in (("icon-512.png", 512), ("icon-192.png", 192), ("apple-touch-icon.png", 180)):
         vlak.convert("RGB").resize((maat, maat), Image.LANCZOS).save(web / naam, optimize=True)
 
+    shutil.copyfile(web / "apple-touch-icon.png", web / "atlas-grafiet-180.png")
     rond = afgerond(vlak)
     rond.save(REPO / "desktop" / "app-icon.png", optimize=True)
     iconen = REPO / "desktop" / "src-tauri" / "icons"
