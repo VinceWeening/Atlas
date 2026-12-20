@@ -18,6 +18,7 @@ import { maakTvBediening } from './tv';
 import { maakBriefing, briefingTekst } from './briefing';
 import { dimtNu, icoon, icoonVoor, maakTegel, soortVan, staatTekst, type TegelApparaat } from './tegels';
 import { metVerwachting, verwacht, type Verwachting } from './verwacht';
+import { isLed, ledRegel, maakLedpaneel } from './ledpaneel';
 
 // Atlas in de Glas-vormgeving: vier tabbladen (Vandaag, Huis, Camera's, Media), een briefing in gewone taal en tegels
 // zoals in een home-app. De lucht achter alles is de lucht van nu.
@@ -161,13 +162,24 @@ window.addEventListener('hashchange', () => {
 // ---------------------------------------------------------------------------------------------------------------
 // Apparaten: één bron voor de tegels op Vandaag en Huis
 
-const alleApparaten = () => [...(staat.ruimtes ?? []).flatMap((r) => r.apparaten), ...staat.overig];
+// Het ledpaneel doet mee als gewone tegels, zodat je ze ook kunt vastzetten op Vandaag.
+const led = maakLedpaneel({
+  berichten: () => staat.inst?.ledpaneel?.berichten ?? [],
+  bewaarBerichten: (berichten) => bewaarInst({ ledpaneel: { berichten } }),
+  opVerandering: () => tekenTegels(),
+});
+const ledAan = () => staat.inst?.blokken.ledpaneel !== false;
+const ledTegels = () => (ledAan() ? led.tegels() : []);
+const alleApparaten = () => [...(staat.ruimtes ?? []).flatMap((r) => r.apparaten), ...staat.overig, ...ledTegels()];
 const vind = (id: string) => alleApparaten().find((a) => a.id === id);
-const plekVan = (id: string) => staat.ruimtes?.find((r) => r.apparaten.some((a) => a.id === id))?.naam;
+const plekVan = (id: string) =>
+  isLed(id) ? (id === 'ledpaneel.aan' ? undefined : 'Ledpaneel') : staat.ruimtes?.find((r) => r.apparaten.some((a) => a.id === id))?.naam;
 /** Instelknoppen van camera's en speakers horen niet tussen de lampen; die staan wel bij Alle apparaten. */
 const INSTELKNOP = /autofocus|ir[_ -]?lamp|crossfade|loudness|autoplay|ungroup|groep opheffen|schermstatus|_detect$|_recordings$|_snapshots$|_motion$|_audio$|improve_contrast|review_/i;
 function hoortInHuis(a: Apparaat) {
   if (!a.bediening || a.bediening === 'start') return false;
+  // De schakelaar van het ledpaneel staat al in het blok Ledpaneel.
+  if (/^switch\.led_ble_/.test(a.id) && ledAan() && led.stand()?.bron) return false;
   if (['light', 'media_player', 'cover', 'fan'].includes(a.soort)) return true;
   return !INSTELKNOP.test(`${a.id} ${a.naam}`);
 }
@@ -178,8 +190,25 @@ function tekenTegels() {
   tekenHuis();
 }
 
+async function schakelLed(a: Apparaat) {
+  // Tekst en score openen het venster; de rest gaat meteen naar het paneel.
+  if (a.id === 'ledpaneel.tekst' || a.id === 'ledpaneel.score') return void led.schakel(a.id);
+  const start = a.bediening === 'start';
+  if (!start) a.aan = !a.aan;
+  staat.bezig.add(a.id);
+  tekenTegels();
+  await led.schakel(a.id);
+  staat.bezig.delete(a.id);
+  if (start) {
+    staat.gestart.add(a.id);
+    setTimeout(() => { staat.gestart.delete(a.id); tekenTegels(); }, 1600);
+  }
+  tekenTegels();
+}
+
 async function schakel(a: Apparaat) {
   if (staat.bezig.has(a.id) || !a.bereikbaar || !a.bediening) return;
+  if (isLed(a.id)) return schakelLed(a);
   const start = a.bediening === 'start';
   const nieuw = start ? true : !a.aan;
   if (start) {
@@ -239,7 +268,7 @@ function tegel(a: Apparaat, extra: { plek?: string; bewerk?: Parameters<typeof m
     gestart: staat.gestart.has(a.id),
     schakel: () => void schakel(nu()),
     dim: a.soort === 'light' ? (n) => void dim(nu(), n) : undefined,
-    details: () => openDetails(nu()),
+    details: () => (isLed(a.id) ? led.open() : openDetails(nu())),
     bewerk: extra.bewerk,
   });
 }
@@ -417,7 +446,8 @@ function tekenHuis() {
   );
   $('alles-uit').hidden = aan.length === 0;
 
-  const sleutel = JSON.stringify([ruimtes, staat.overig, [...staat.bezig], [...staat.gestart]]);
+  tekenLed();
+  const sleutel = JSON.stringify([ruimtes, staat.overig, [...staat.bezig], [...staat.gestart], !!led.stand()?.bron]);
   const vak = $('ruimtes');
   if (vak.dataset.sleutel === sleutel) return;
   vak.dataset.sleutel = sleutel;
@@ -461,6 +491,21 @@ function tekenHuis() {
   const nieuw = vak.querySelector<HTMLDetailsElement>('.g-overig');
   if (nieuw && wasOpen) nieuw.open = true;
 }
+
+function tekenLed() {
+  const tegels = ledTegels();
+  const sectie = $('led-sectie');
+  sectie.hidden = !tegels.length;
+  if (!tegels.length) return;
+  const stand = led.stand();
+  tekst($('led-regel'), ledRegel(stand));
+  const vak = $('led-tegels');
+  const sleutel = JSON.stringify([tegels, [...staat.bezig].filter(isLed), [...staat.gestart].filter(isLed)]);
+  if (vak.dataset.sleutel === sleutel) return;
+  vak.dataset.sleutel = sleutel;
+  vervangMetFocus(vak, ...tegels.map((t) => tegel(t)));
+}
+$('led-open').addEventListener('click', () => led.open());
 
 $('alles-uit').addEventListener('click', async () => {
   const aan = alleApparaten().filter((a) => a.soort === 'light' && a.aan && a.bereikbaar);
@@ -584,6 +629,7 @@ function tekenKiezen() {
     ['Scènes', alleApparaten().filter(isScene)],
     ...(staat.ruimtes ?? []).map((r) => [r.naam, r.apparaten.filter((a) => a.bediening && !isScene(a))] as [string, Apparaat[]]),
     ['Zonder ruimte', staat.overig.filter((a) => a.bediening && !isScene(a))],
+    ['Ledpaneel', ledTegels()],
   ];
   const delen: HTMLElement[] = [];
   for (const [naam, lijst] of groepen) {
@@ -1037,6 +1083,7 @@ void laadVertrek();
 void laadGarmin();
 void laadMeldingen();
 void kijkVersie();
+void led.laad();
 
 const zichtbaar = () => document.visibilityState === 'visible';
 setInterval(() => zichtbaar() && void laadHuis(), 5_000);
@@ -1050,6 +1097,12 @@ setInterval(() => zichtbaar() && staat.scherm === 'media' && void laadApps(), 30
 setInterval(() => zichtbaar() && void laadOverzicht(), 60_000);
 setInterval(() => zichtbaar() && void laadVertrek(), 120_000);
 setInterval(() => zichtbaar() && void laadGarmin(), 60_000);
+// Het ledpaneel rustig volgen: alleen als het blok aan staat en je Huis ziet, of een ledtegel op Vandaag staat.
+setInterval(() => {
+  if (!zichtbaar() || !ledAan()) return;
+  const vastgezet = (staat.inst?.favorieten ?? []).some(isLed);
+  if (staat.scherm === 'huis' || (staat.scherm === 'vandaag' && vastgezet) || kiesVenster.open) void led.laad();
+}, 30_000);
 setInterval(laadMeldingen, 5_000);
 setInterval(kijkVersie, 30 * 60_000);
 setInterval(() => void laadStatus(), 10 * 60_000);

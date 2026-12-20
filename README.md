@@ -49,6 +49,28 @@ Lampen verschijnen in de kamer waaraan ze in Home Assistant zijn toegewezen. De 
 
 Dimbare lampen krijgen een schuifje voor de helderheid, en lampen die warm en koel wit kunnen een tweede schuifje daarvoor. Bij het grote camerabeeld (scherm Camera's) staan de instellingen van de camera zelf: alles wat Home Assistant bij die camera heeft, zoals IR-licht, dag/nacht-stand, spotlight, sirene en de schakelaars van Frigate (detectie, opnemen). Knoppen die een camera herstarten, resetten of bijwerken laat Atlas bewust weg.
 
+## Ledpaneel
+
+Op **Huis** staat het blok **Ledpaneel** met tegels: aan/uit, Tekst, Voetbal volgen, Darts volgen, Scorebord, Stop live en je eigen berichten. Elke tegel kun je net als een lamp vastzetten op Vandaag. Tik op Tekst (of houd een ledtegel ingedrukt) voor tekst, kleur, lopende tekst, score en je opgeslagen berichten. Het blok zet je uit in het tandwiel bij Blokken › Huis.
+
+Atlas vindt het paneel zelf in Home Assistant (integratie BLE LED Pixel Display): dan werken aan/uit en tekst meteen. Voetbal, darts en score lopen via LED Studio. Daarvoor:
+
+1. Zet in LED Studio de Atlas-sleutel aan (het installatiescript maakt `/DATA/atlas-apps/secrets/atlas-key`).
+2. Hang Atlas aan het netwerk van de Atlas-apps en vul in de compose van Atlas in:
+
+```yaml
+    environment:
+      LED_URL: "http://led:18746"
+      LED_KEY: "<inhoud van /DATA/atlas-apps/secrets/atlas-key>"
+    networks: [default, atlas-apps]
+networks:
+  atlas-apps:
+    name: atlas-apps_default
+    external: true
+```
+
+Is LED Studio even weg, dan gaan aan/uit en tekst vanzelf via Home Assistant. Tandwiel › Koppelingen laat zien welke weg Atlas gebruikt en of de Bluetooth-brug werkt.
+
 ## Meldingen van Frigate
 
 Atlas kijkt elke vijf seconden of Frigate iets nieuws heeft gezien en stuurt een melding naar je pc, je telefoon of allebei.

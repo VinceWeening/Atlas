@@ -1,7 +1,7 @@
 // Instellingen uit het tandwiel. Ze staan op de server, zodat pc en telefoon hetzelfde laten zien.
 import { bewaar, lees } from './opslag.js';
 
-export const BLOKKEN = ['huis', 'vandaag', 'belangrijk', 'mail', 'kamer', 'favorieten', 'camera', 'scenes', 'hud', 'frigate', 'jellyfin', 'seerr', 'downloads', 'spraak', 'sneltoetsen', 'lucht', 'tijdlijn', 'energie', 'opdracht', 'afval', 'vertrek', 'media', 'tv', 'garmin', 'weer'] as const;
+export const BLOKKEN = ['huis', 'vandaag', 'belangrijk', 'mail', 'kamer', 'favorieten', 'camera', 'scenes', 'hud', 'frigate', 'jellyfin', 'seerr', 'downloads', 'spraak', 'sneltoetsen', 'lucht', 'tijdlijn', 'energie', 'opdracht', 'afval', 'vertrek', 'media', 'tv', 'garmin', 'weer', 'ledpaneel'] as const;
 /** Blokken die standaard uit staan; de rest staat aan. */
 // De spraakbol doet pas iets in fase 3, dus die staat tot dan uit.
 const STANDAARD_UIT: readonly Blok[] = ['jellyfin', 'seerr', 'downloads', 'spraak'];
@@ -77,7 +77,10 @@ export type Instellingen = {
     overMij: string;
   };
   weergave: { rustig: boolean; beweging: boolean; agendaAantal: number; mailAantal: number };
+  /** Ledpaneel: eigen berichten die je met één tik op het paneel zet (en als tegel kunt vastzetten). */
+  ledpaneel: { berichten: Bericht[] };
 };
+export type Bericht = { id: string; tekst: string; kleur: string; lopend: boolean };
 
 const standaard: Instellingen = {
   blokken: Object.fromEntries(BLOKKEN.map((b) => [b, !STANDAARD_UIT.includes(b)])) as Record<Blok, boolean>,
@@ -107,6 +110,7 @@ const standaard: Instellingen = {
   assistent: { vragen: true, hardop: true, cloud: true, overMij: '' },
   weergave: { rustig: true, beweging: true, agendaAantal: 1, mailAantal: 3 },
   ingevouwen: ['kolom-huis', 'kolom-media'],
+  ledpaneel: { berichten: [] },
 };
 
 let huidig = lees<Instellingen>('instellingen', standaard);
@@ -126,6 +130,7 @@ huidig.vertrek = { ...standaard.vertrek, ...huidig.vertrek };
 huidig.assistent = { ...standaard.assistent, ...huidig.assistent };
 huidig.weergave = { ...standaard.weergave, ...huidig.weergave };
 huidig.profiel = { ...standaard.profiel, ...huidig.profiel };
+huidig.ledpaneel = { ...standaard.ledpaneel, ...huidig.ledpaneel };
 // Oude startschermen (Thuis, Overzicht) bestaan niet meer; die openen voortaan op Vandaag.
 huidig.start = { breed: alsScherm(huidig.start?.breed) ?? 'vandaag', smal: alsScherm(huidig.start?.smal) ?? 'vandaag' };
 
@@ -330,6 +335,24 @@ export function zetInstellingen(nieuw: unknown): string | null {
       if (w[sleutel] === undefined) continue;
       if (![1, 3, 5].includes(w[sleutel]!)) return 'Kies 1, 3 of 5 regels';
       volgende.weergave[sleutel] = w[sleutel]!;
+    }
+  }
+
+  if (n.ledpaneel !== undefined) {
+    const l = n.ledpaneel as Partial<Record<'berichten', unknown>> | null;
+    if (!l || typeof l !== 'object' || Array.isArray(l)) return 'Ongeldige instelling ledpaneel';
+    if (l.berichten !== undefined) {
+      if (!Array.isArray(l.berichten) || l.berichten.length > 20) return 'Hooguit 20 berichten';
+      const lijst: Bericht[] = [];
+      for (const b of l.berichten as Partial<Bericht>[]) {
+        const tekst = typeof b?.tekst === 'string' ? b.tekst.trim() : '';
+        if (!tekst || tekst.length > 80) return 'Een bericht is 1 tot 80 tekens';
+        if (typeof b.kleur !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(b.kleur)) return 'Ongeldige kleur';
+        if (typeof b.lopend !== 'boolean') return 'Ongeldig bericht';
+        const id = typeof b.id === 'string' && /^[a-z0-9]{1,12}$/.test(b.id) ? b.id : Math.random().toString(36).slice(2, 10);
+        lijst.push({ id, tekst, kleur: b.kleur.toLowerCase(), lopend: b.lopend });
+      }
+      volgende.ledpaneel.berichten = lijst;
     }
   }
 
