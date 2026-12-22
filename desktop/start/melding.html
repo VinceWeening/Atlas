@@ -6,7 +6,8 @@
 <title>Atlas-melding</title>
 <!--
   Het zwevende meldingsvenster van de Windows-app. De app laadt deze pagina in een doorzichtig venster dat altijd
-  bovenop ligt en geen focus pakt, en roept atlasMelding(melding) aan als er iets nieuws is. Klaar of Bekijk geeft
+  bovenop ligt en geen focus pakt, en roept atlasMelding(melding, { server }) aan als er iets nieuws is. Beelden komen
+  van de server. Klaar of Bekijk geeft
   de pagina terug via het #-deel van het adres; de app kijkt daarnaar en verbergt het venster of opent Camera's.
 -->
 <style>
@@ -72,7 +73,8 @@
 <script>
   const $ = (id) => document.getElementById(id);
   const kaart = $('kaart'), beeld = $('beeld'), live = $('live'), tijdbalk = $('tijd');
-  let einde = 0, resterend = 0, gepauzeerd = false, liveTimer = null, klok = null, camera = null;
+  let einde = 0, resterend = 0, gepauzeerd = false, liveTimer = null, klok = null, camera = null, server = '';
+  const opServer = (pad) => (/^https?:/.test(pad) ? pad : server + pad);
 
   // Laat de app weten wat er moet gebeuren. Een nieuw stukje achter # telt altijd als nieuw verzoek.
   const meld = (wat) => { location.hash = `${wat}-${Date.now()}`; };
@@ -83,7 +85,7 @@
   function startLive() {
     stopLive();
     if (!camera) return;
-    const adres = `/api/meldingen/camera/${encodeURIComponent(camera)}/beeld`;
+    const adres = opServer(`/api/meldingen/camera/${encodeURIComponent(camera)}/beeld`);
     let bezig = false;
     liveTimer = setInterval(() => {
       if (bezig) return;
@@ -111,6 +113,7 @@
 
   window.atlasMelding = (m, opties = {}) => {
     const duur = Math.max(4, Math.min(30, Number(opties.duur) || 10)) * 1000;
+    server = typeof opties.server === 'string' ? opties.server.replace(/\/+$/, '') : '';
     camera = typeof m.camera === 'string' ? m.camera : null;
     $('lbl').textContent = camera ? camera.replace(/_/g, ' ') : 'Atlas';
     $('titel').textContent = m.titel || 'Atlas';
@@ -120,7 +123,7 @@
     if (m.beeld) {
       beeld.onload = () => { beeld.hidden = false; };
       beeld.onerror = () => { beeld.hidden = true; };
-      beeld.src = m.beeld;
+      beeld.src = opServer(m.beeld);
     }
     kaart.hidden = false;
     requestAnimationFrame(() => kaart.classList.add('in'));

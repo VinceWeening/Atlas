@@ -80,7 +80,7 @@ Atlas kijkt elke vijf seconden of Frigate iets nieuws heeft gezien en stuurt een
    - **Zwevende melding op de pc**: een glazen Atlas-kaart rechtsonder over je scherm, met het beeld van de gebeurtenis en daarna elke seconde het live beeld van die camera. Hij ligt boven alles (ook boven een film of spel in venstermodus), pakt je muis of toetsenbord niet af, en sluit vanzelf na de pop-upduur. Muis erop houdt hem vast, **Bekijk** opent Camera's in Atlas.
    - **Telefoon**: een melding via de Home Assistant-app. Kies je telefoon in de lijst; daar staat elke telefoon met de Home Assistant-app die aan Home Assistant gekoppeld is.
    - Welke dingen een melding geven (standaard alleen personen), welke camera's meedoen en hoe lang een camera daarna stil blijft.
-3. Druk op **Testmelding** om te zien of alles aankomt.
+3. Druk op **Testmelding** om te zien of alles aankomt. De zwevende kaart test je met rechtsklik op het Atlas-icoon in het systeemvak › **Testmelding** (in het tandwiel staat Atlas zelf vooraan, dan toont de pagina de melding).
 
 De zwevende melding werkt vanaf deze versie van de Windows-app; installeer de nieuwe installer uit GitHub Actions eenmalig opnieuw. Hij werkt via het Tailscale-adres en via atlas.poulekings.nl (de app gebruikt dan je Cloudflare-inlog uit het Atlas-venster). Staat het Atlas-venster open en vooraan, dan verschijnt de melding in Atlas zelf. Een spel in exclusief volledig scherm laat geen vensters over zich heen; kies daar randloos venster.
 

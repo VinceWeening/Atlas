@@ -27,14 +27,13 @@ fn toon(app: &AppHandle) {
 }
 
 // Het zwevende meldingsvenster: een doorzichtig venster zonder rand dat altijd bovenop ligt, rechtsonder boven de
-// taakbalk, en nooit de focus pakt. Het laadt /melding.html van de server, zodat het er net zo uitziet als Atlas.
+// taakbalk, en nooit de focus pakt. De kaart (start/melding.html) zit in de app zelf; de beelden komen van de server.
 const ZWEVEND: &str = "zwevend";
 const BREEDTE: f64 = 400.0;
 const HOOGTE: f64 = 330.0;
 
 fn maak_zwevend(app: &AppHandle) -> Option<WebviewWindow> {
-    let leeg = Url::parse("about:blank").ok()?;
-    WebviewWindowBuilder::new(app, ZWEVEND, WebviewUrl::External(leeg))
+    WebviewWindowBuilder::new(app, ZWEVEND, WebviewUrl::App("melding.html".into()))
         .title("Atlas-melding")
         .inner_size(BREEDTE, HOOGTE)
         .resizable(false)
@@ -99,6 +98,23 @@ fn haal(adres: &str, koek: &Option<String>) -> Option<serde_json::Value> {
     verzoek.call().ok()?.into_json::<serde_json::Value>().ok()
 }
 
+// Vraagt de server om een testmelding; die komt binnen enkele seconden als zwevende kaart binnen.
+fn testmelding(app: AppHandle) {
+    std::thread::spawn(move || {
+        let Some(venster) = app.get_webview_window("main") else { return };
+        let Ok(url) = venster.url() else { return };
+        if !matches!(url.scheme(), "http" | "https") || url.host_str() == Some("tauri.localhost") {
+            return;
+        }
+        let mut verzoek = ureq::post(&format!("{}/api/meldingen/test", url.origin().ascii_serialization()))
+            .timeout(Duration::from_secs(10));
+        if let Some(k) = cookies(&venster, &url) {
+            verzoek = verzoek.set("Cookie", &k);
+        }
+        let _ = verzoek.call();
+    });
+}
+
 fn windows_melding(app: &AppHandle, m: &serde_json::Value) {
     let _ = app
         .notification()
@@ -129,31 +145,20 @@ fn meldingen(app: AppHandle) {
             let oorsprong = url.origin().ascii_serialization();
             let zwevend = app.get_webview_window(ZWEVEND);
 
-            // Het zwevende venster naar de meldingspagina van deze server laten wijzen.
+            // De kaart geeft via het #-deel van zijn adres door of hij klaar is of dat je op Bekijk drukte.
             let mut klaar = false;
             if let Some(z) = &zwevend {
-                let doel = format!("{}/melding.html", oorsprong);
-                match z.url() {
-                    Ok(nu) if nu.as_str().split('#').next() == Some(doel.as_str()) => {
-                        let hash = nu.fragment().unwrap_or("").to_string();
-                        klaar = !hash.is_empty();
-                        if hash != gezien_hash {
-                            gezien_hash = hash.clone();
-                            if hash.starts_with("klaar") || hash.starts_with("bekijk") {
-                                let _ = z.hide();
-                            }
-                            if hash.starts_with("bekijk") {
-                                toon(&app);
-                                let _ = venster.eval("location.hash = ''; location.hash = 'cameras';");
-                            }
+                if let Ok(nu) = z.url() {
+                    let hash = nu.fragment().unwrap_or("").to_string();
+                    klaar = nu.path().ends_with("/melding.html") && !hash.is_empty();
+                    if klaar && hash != gezien_hash {
+                        gezien_hash = hash.clone();
+                        if hash.starts_with("klaar") || hash.starts_with("bekijk") {
+                            let _ = z.hide();
                         }
-                    }
-                    _ => {
-                        if tel % 20 == 0 {
-                            if let Ok(doel) = doel.parse::<Url>() {
-                                gezien_hash.clear();
-                                let _ = z.navigate(doel);
-                            }
+                        if hash.starts_with("bekijk") {
+                            toon(&app);
+                            let _ = venster.eval("location.hash = ''; location.hash = 'cameras';");
                         }
                     }
                 }
@@ -166,7 +171,7 @@ fn meldingen(app: AppHandle) {
                     let duur = haal(&format!("{}/api/instellingen", oorsprong), &koek)
                         .and_then(|i| i["meldingen"]["duur"].as_u64())
                         .unwrap_or(10);
-                    let _ = z.eval(format!("window.atlasMelding({}, {{ duur: {}, aantal: {} }})", m, duur, aantal));
+                    let _ = z.eval(format!("window.atlasMelding({}, {{ duur: {}, aantal: {}, server: {} }})", m, duur, aantal, serde_json::Value::from(oorsprong.clone())));
                     toon_zwevend(z);
                 }
             }
@@ -225,9 +230,10 @@ fn main() {
             }
 
             let openen = MenuItem::with_id(app, "openen", "Atlas openen", true, None::<&str>)?;
+            let test = MenuItem::with_id(app, "test", "Testmelding", true, None::<&str>)?;
             let adres = MenuItem::with_id(app, "adres", "Server-adres wijzigen", true, None::<&str>)?;
             let afsluiten = MenuItem::with_id(app, "afsluiten", "Afsluiten", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&openen, &adres, &afsluiten])?;
+            let menu = Menu::with_items(app, &[&openen, &test, &adres, &afsluiten])?;
 
             TrayIconBuilder::new()
                 .icon(app.default_window_icon().unwrap().clone())
@@ -244,6 +250,7 @@ fn main() {
                         }
                         toon(app);
                     }
+                    "test" => testmelding(app.clone()),
                     "afsluiten" => app.exit(0),
                     _ => {}
                 })
