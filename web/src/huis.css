@@ -24,7 +24,7 @@
 .hb :is(button, select, a) {
   cursor: pointer;
 }
-.hb :where(button, select, input:not([type='range']), .hb-link) {
+.hb :where(button:not(.g-tegel), select, input:not([type='range']), .hb-link) {
   border-radius: 14px;
   border: 1px solid var(--hb-lijn);
   background: var(--hb-vlak);
@@ -36,7 +36,7 @@
   background: var(--g-mat-vast);
   color: var(--g-tekst);
 }
-.hb button,
+.hb button:where(:not(.g-tegel)),
 .hb-link {
   display: inline-flex;
   align-items: center;
@@ -51,11 +51,11 @@
   outline: 3px solid var(--g-focus);
   outline-offset: 2px;
 }
-.hb button:disabled {
+.hb button:disabled:where(:not(.g-tegel)) {
   opacity: 0.46;
   cursor: default;
 }
-.hb :is(button.hb-primair, button[aria-pressed='true']:not(.hb-hoofd, .hb-keus, .hb-staal)) {
+.hb :is(button.hb-primair, button[aria-pressed='true']:not(.hb-hoofd, .hb-keus, .hb-staal, .g-tegel)) {
   background: var(--hb-actie);
   border-color: transparent;
   color: var(--hb-inkt);
@@ -748,3 +748,11 @@
     width: 40px;
   }
 }
+
+/* Lampen, scènes en schakelaars: de Glas-tegel vult het hele vak van het bord. */
+.hb-kaart.hb-glas { background: none; border: 0; overflow: visible; }
+.hb-glas .hb-body { padding: 0; }
+.hb-glas .g-tegel-vak { flex: 1; display: flex; }
+.hb-glas .g-tegel { flex: 1; height: 100%; }
+/* Op Vandaag staat het bord onder de briefing: wat lucht ertussen. */
+#scherm-vandaag > #huis-bord { margin-top: clamp(24px, 4vw, 40px); }

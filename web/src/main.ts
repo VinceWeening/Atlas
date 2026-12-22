@@ -27,7 +27,9 @@ import { metVerwachting, verwacht, type Verwachting } from './verwacht';
 // zoals in een home-app. De lucht achter alles is de lucht van nu.
 
 const openTv=maakTvBediening();
-type HuisKeuze='bord'|'ruimtes'|'apparaten'|'regels';
+type HuisKeuze='ruimtes'|'apparaten'|'regels';
+/** Een oude link of knop naar 'bord' (Mijn huis stond vroeger op Huis) wordt Ruimtes. */
+const huisKeuze=(w?:string):HuisKeuze|undefined=>w==='apparaten'||w==='regels'||w==='ruimtes'?w:w?'ruimtes':undefined;
 
 type Scherm = 'vandaag' | 'huis' | 'cameras' | 'media';
 const SCHERMEN: Scherm[] = ['vandaag', 'huis', 'cameras', 'media'];
@@ -73,7 +75,7 @@ const rustig = () => staat.inst?.weergave.beweging === false || matchMedia('(pre
 
 const staat = {
   scherm: 'vandaag' as Scherm,
-  huisWeergave: 'bord' as HuisKeuze,
+  huisWeergave: 'ruimtes' as HuisKeuze,
   inst: null as Instellingen | null,
   huis: null as Huis | null,
   huisFout: false,
@@ -93,7 +95,6 @@ const staat = {
   gestart: new Set<string>(),
   /** Wat net bediend is en nog niet door Home Assistant bevestigd. */
   verwacht: new Map<string, Verwachting>(),
-  bewerken: false,
 };
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -102,8 +103,8 @@ const staat = {
 function kiesScherm(scherm: Scherm, opties: { weergave?: HuisKeuze } = {}) {
   const ander = scherm !== staat.scherm;
   staat.scherm = scherm;
-  if (opties.weergave) staat.huisWeergave = opties.weergave;
-  if (scherm !== 'vandaag') staat.bewerken = false;
+  const weergave = huisKeuze(opties.weergave);
+  if (weergave) staat.huisWeergave = weergave;
   try { history.replaceState(null, '', `#${scherm}`); } catch { /* Geen geschiedenis, geen probleem. */ }
   pasToe();
   if (ander) {
@@ -133,10 +134,9 @@ function pasToe() {
   const apparatenOpen = staat.scherm === 'huis' && staat.huisWeergave === 'apparaten';
   $('pagina-apparaten').hidden = !apparatenOpen;
   $('huis-ruimtes').hidden = staat.huisWeergave !== 'ruimtes';
-  $('huis-bord').hidden = staat.huisWeergave !== 'bord';
   $('huis-regels').hidden = staat.huisWeergave !== 'regels';
   if(staat.scherm==='huis'&&staat.huisWeergave==='regels')void editor.laad();
-  if(staat.scherm==='huis'&&staat.huisWeergave==='bord')void huisbord.laad();
+  if(staat.scherm==='vandaag')void huisbord.laad();
   document.querySelectorAll<HTMLButtonElement>('[data-huis]').forEach((k) => k.setAttribute('aria-pressed', String(k.dataset.huis === staat.huisWeergave)));
   $('pagina-cameras').hidden = staat.scherm !== 'cameras';
   if (apparatenOpen) apparaten.laad();
@@ -156,7 +156,7 @@ function pasToe() {
 
 document.querySelectorAll<HTMLButtonElement>('.g-tab').forEach((k) => k.addEventListener('click', () => kiesScherm(k.dataset.scherm as Scherm)));
 document.querySelectorAll<HTMLButtonElement>('[data-huis]').forEach((k) =>
-  k.addEventListener('click', () => kiesScherm('huis', { weergave: k.dataset.huis as HuisKeuze })),
+  k.addEventListener('click', () => kiesScherm('huis', { weergave: huisKeuze(k.dataset.huis) })),
 );
 $('merk').addEventListener('click', (e) => {
   e.preventDefault();
@@ -334,87 +334,20 @@ function tekenVerbinding() {
   else if (demo) tekst(regel, 'Voorbeeldhuis: stel Home Assistant in bij Koppelingen om je eigen huis te zien.');
 }
 
-function verplaats(i: number, stap: number) {
-  const ids = [...(staat.inst?.favorieten ?? [])];
-  const posities=ids.map((id,n)=>cameraInstelling(vind(id)??{id,naam:''})?-1:n).filter(n=>n>=0);
-  const links=posities[i], rechts=posities[i+stap];
-  if (links==null||rechts==null)return;
-  [ids[links],ids[rechts]]=[ids[rechts],ids[links]];
-  void bewaarFavorieten(ids);
-}
-const losmaken = (id: string) => void bewaarFavorieten((staat.inst?.favorieten ?? []).filter((x) => x !== id));
-
-async function bewaarFavorieten(ids: string[]) {
-  if (!staat.inst) return;
-  staat.inst = { ...staat.inst, favorieten: ids };
-  tekenVandaag();
-  await bewaarInst({ favorieten: ids });
-}
-
-function tekenVastgezet() {
-  if (dimtNu() || schuiftNu()) return;
-  const vak = $('vastgezet');
-  const ids = (staat.inst?.favorieten ?? []).filter(id=>!cameraInstelling(vind(id)??{id,naam:''}));
-  const bewerk = $<HTMLButtonElement>('vastgezet-bewerk');
-  bewerk.hidden = !ids.length && !staat.bewerken;
-  tekst(bewerk, staat.bewerken ? 'Klaar' : 'Bewerken');
-  bewerk.setAttribute('aria-pressed', String(staat.bewerken));
-  const sleutel = JSON.stringify([ids, staat.bewerken, ids.map((id) => vind(id) ?? null), [...staat.bezig], [...staat.gestart], !!staat.ruimtes]);
-  if (vak.dataset.sleutel === sleutel) return;
-  vak.dataset.sleutel = sleutel;
-  if (!staat.inst || (!staat.ruimtes && !staat.apparatenFout && ids.length)) {
-    vak.replaceChildren(...ladend(ids.length || 4));
-    return;
-  }
-  if (!ids.length) {
-    const leeg = maak('div', 'g-kaart g-mat g-leeg');
-    const knop = maak('button', 'g-pil g-sterk-knop', 'Tegels kiezen');
-    knop.type = 'button';
-    knop.addEventListener('click', openKiezen);
-    leeg.append(
-      maak('p', 'g-sterk', 'Zet hier je vaste lampen, scènes en apparaten neer.'),
-      maak('p', 'g-klein', 'Ze blijven altijd op dezelfde plek staan, in de volgorde die jij kiest.'),
-      knop,
-    );
-    vervangMetFocus(vak, leeg);
-    return;
-  }
-  const tegels: HTMLElement[] = ids.map((id, i) => {
-    const a = vind(id) ?? { id, naam: 'Niet gevonden', soort: 'onbekend', tekst: '', aan: null, bediening: null, bereikbaar: false };
-    const bewerkDelen = staat.bewerken
-      ? { eerder: i > 0 ? () => verplaats(i, -1) : null, later: i < ids.length - 1 ? () => verplaats(i, 1) : null, weg: () => losmaken(id) }
-      : undefined;
-    return tegel(a, { plek: plekVan(id), bewerk: bewerkDelen });
-  });
-  if (staat.bewerken) {
-    const plus = maak('button', 'g-tegel-plus');
-    plus.type = 'button';
-    plus.append(maak('span', 'g-plus-teken', '+'), maak('span', undefined, 'Tegel toevoegen'));
-    plus.addEventListener('click', openKiezen);
-    tegels.push(plus);
-  }
-  vervangMetFocus(vak, ...tegels);
-}
-
 function tekenVandaag() {
   tekenKop();
   tekenBriefing();
   tekenGarmin();
   tekenVerbinding();
-  tekenVastgezet();
+  if (staat.scherm === 'vandaag') huisbord.teken();
 }
 
 $('briefing-aanpassen').addEventListener('click', () => openInstellingen('scherm'));
-$('vastgezet-bewerk').addEventListener('click', () => {
-  staat.bewerken = !staat.bewerken;
-  tekenVastgezet();
-});
 
 // ---------------------------------------------------------------------------------------------------------------
 // Huis
 
 function tekenHuis() {
-  if(staat.scherm==='huis'&&staat.huisWeergave==='bord')huisbord.teken();
   if (dimtNu() || schuiftNu()) return;
   const ruimtes = staat.ruimtes;
   const lampen = alleApparaten().filter((a) => a.soort === 'light');
@@ -554,9 +487,8 @@ function openDetails(a: Apparaat) {
   }
   const vast = maak('div', 'lamp');
   vast.append(maak('div', 'lamp-info', 'Vastzetten op Vandaag'));
-  vast.append(schakelaar(`${a.naam} vastzetten op Vandaag`, !!staat.inst?.favorieten.includes(a.id), (aan) => {
-    const ids = staat.inst?.favorieten ?? [];
-    void bewaarFavorieten(aan ? [...ids.filter((x) => x !== a.id), a.id] : ids.filter((x) => x !== a.id));
+  vast.append(schakelaar(`${a.naam} vastzetten op Vandaag`, huisbord.vast(a.id), (aan) => {
+    huisbord.zetVast(a.id, aan).catch(() => meldFout('Vastzetten mislukt'));
   }));
   inhoud.push(vast);
 
@@ -584,46 +516,6 @@ function openDetails(a: Apparaat) {
 }
 $('tegel-sluit').addEventListener('click', () => detailsVenster.close());
 detailsVenster.addEventListener('click', (e) => e.target === detailsVenster && detailsVenster.close());
-
-// ---------------------------------------------------------------------------------------------------------------
-// Tegels kiezen voor Vandaag
-
-const kiesVenster = $<HTMLDialogElement>('kies-venster');
-function tekenKiezen() {
-  const zoek = $<HTMLInputElement>('kies-zoek').value.trim().toLowerCase();
-  const ids = staat.inst?.favorieten ?? [];
-  const groepen: [string, Apparaat[]][] = [
-    ['Scènes', alleApparaten().filter(isScene)],
-    ...(staat.ruimtes ?? []).map((r) => [r.naam, hoofdApparaten(r.apparaten.filter(hoortInHuis))] as [string, Apparaat[]]),
-    ['Zonder ruimte', hoofdApparaten(staat.overig.filter(hoortInHuis))],
-  ];
-  const delen: HTMLElement[] = [];
-  for (const [naam, lijst] of groepen) {
-    const zichtbaar = lijst.filter((a) => !zoek || `${a.naam} ${naam}`.toLowerCase().includes(zoek));
-    if (!zichtbaar.length) continue;
-    delen.push(maak('h3', 'lbl', naam));
-    for (const a of zichtbaar) {
-      const rij = maak('div', 'lamp g-kies-rij');
-      const info = maak('div', 'lamp-info');
-      info.append(icoon(icoonVoor(a), 20), maak('span', undefined, a.naam));
-      rij.append(info, schakelaar(`${a.naam} op Vandaag`, ids.includes(a.id), (aan) => {
-        const nu = staat.inst?.favorieten ?? [];
-        void bewaarFavorieten(aan ? [...nu.filter((x) => x !== a.id), a.id] : nu.filter((x) => x !== a.id));
-      }));
-      delen.push(rij);
-    }
-  }
-  if (!delen.length) delen.push(maak('p', 'muted klein', staat.ruimtes ? 'Niets gevonden.' : 'Het huis wordt nog geladen.'));
-  $('kies-lijst').replaceChildren(...delen);
-}
-function openKiezen() {
-  $<HTMLInputElement>('kies-zoek').value = '';
-  tekenKiezen();
-  kiesVenster.showModal();
-}
-$('kies-zoek').addEventListener('input', tekenKiezen);
-$('kies-sluit').addEventListener('click', () => kiesVenster.close());
-kiesVenster.addEventListener('click', (e) => e.target === kiesVenster && kiesVenster.close());
 
 // ---------------------------------------------------------------------------------------------------------------
 // Instellingen
@@ -699,7 +591,6 @@ async function laadApparaten() {
     staat.apparatenFout = true;
   }
   tekenTegels();
-  if (kiesVenster.open && !kiesVenster.contains(document.activeElement)) tekenKiezen();
 }
 
 async function laadOverzicht() {
@@ -982,8 +873,9 @@ async function laadMeldingen() {
 // Modules en sneltoetsen
 
 const apparaten = maakApparaten(() => void laadApparaten(), {
-  heeft: (lijst, id) => !!staat.inst?.[lijst].includes(id),
+  heeft: (lijst, id) => lijst === 'favorieten' ? huisbord.vast(id) : !!staat.inst?.[lijst].includes(id),
   wissel: async (lijst, id) => {
+    if (lijst === 'favorieten') return huisbord.zetVast(id, !huisbord.vast(id));
     if (!staat.inst) return;
     const huidig = staat.inst[lijst];
     await bewaarInst({ [lijst]: huidig.includes(id) ? huidig.filter((x) => x !== id) : [...huidig, id] });
@@ -1002,6 +894,7 @@ const huisbord=maakHuisbord($('huis-bord'),{
   schakel:a=>schakel(vind(a.id)??a), dim:(a,n)=>dim(vind(a.id)??a,n),
   bezig:staat.bezig, gestart:staat.gestart, openTv, ververs:herlaadNaBedienen,
   regels:()=>kiesScherm('huis',{weergave:'regels'}),
+  favorieten:()=>staat.inst?.favorieten??[],
   camera:id=>{cameraScherm.zet(staat.huis?.cameras??[]);cameraScherm.openGroot(id);},
 });
 const mediaBlok = maakMediaBlok($('media-blok'), $('media-lijst'));
@@ -1062,7 +955,7 @@ void kijkVersie();
 
 const zichtbaar = () => document.visibilityState === 'visible';
 setInterval(() => zichtbaar() && void laadHuis(), 5_000);
-setInterval(() => zichtbaar() && (staat.scherm === 'vandaag' || staat.scherm === 'huis' || kiesVenster.open) && void laadApparaten(), 5_000);
+setInterval(() => zichtbaar() && (staat.scherm === 'vandaag' || staat.scherm === 'huis') && void laadApparaten(), 5_000);
 setInterval(() => zichtbaar() && staat.scherm === 'huis' && staat.huisWeergave === 'apparaten' && apparaten.laad(), 5_000);
 setInterval(() => zichtbaar() && staat.scherm === 'cameras' && cameraScherm.ververs(), 5_000);
 setInterval(() => zichtbaar() && staat.scherm === 'cameras' && cameraScherm.laadOpnames(), 30_000);

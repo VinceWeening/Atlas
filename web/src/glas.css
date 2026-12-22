@@ -289,7 +289,7 @@ body { font-family: var(--sans); color: var(--g-tekst); background: var(--grond)
 .g-verbinding::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--g-let-op); }
 .g-verbinding[data-staat="fout"]::before { background: var(--g-fout); }
 
-/* Vandaag: briefing naast de energiekaart, daaronder de vastgezette tegels. */
+/* Vandaag: briefing naast de energiekaart, daaronder je eigen tegels (het profielbord). */
 .g-boven { display: flex; flex-wrap: wrap; gap: 24px; margin-top: 28px; align-items: stretch; }
 .g-briefing { flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 18px; padding-top: 4px; }
 .g-briefing-tekst { margin: 0; max-width: 680px; font-size: 22px; line-height: 1.45; font-weight: 500; letter-spacing: -0.005em; text-wrap: pretty; }
@@ -403,19 +403,10 @@ body { font-family: var(--sans); color: var(--g-tekst); background: var(--grond)
 .g-tegel-vak[data-aan="true"][data-soort="scene"] .g-tegel-icoon { background: var(--g-scene); color: var(--g-scene-inkt); }
 .g-tegel-vak[data-aan="true"][data-soort="schakel"] .g-tegel-icoon { background: var(--g-schakel); color: var(--g-schakel-inkt); }
 /* De helderheid als warme vulling van links: vegen over de tegel maakt hem groter of kleiner. */
-.g-tegel-niveau {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  width: var(--niveau, 0%);
-  background: linear-gradient(90deg, rgba(255, 178, 63, 0.16), rgba(255, 178, 63, 0.3));
-  border-right: 2px solid rgba(255, 178, 63, 0.55);
-  pointer-events: none;
-  transition: width 0.2s ease;
-}
+.g-tegel-niveau { position: absolute; inset: 0; z-index: 0; width: var(--niveau, 0%); background: linear-gradient(90deg, rgba(255,196,92,.22), rgba(255,196,92,.34)); pointer-events: none; opacity: 0; transition: width .2s ease, opacity .25s ease; }
 .g-tegel-niveau[hidden] { display: none; }
 .g-tegel-vak.dimt .g-tegel { transform: scale(1.02); }
-.g-tegel-vak.dimt .g-tegel-niveau { transition: none; background: linear-gradient(90deg, rgba(255, 178, 63, 0.26), rgba(255, 178, 63, 0.42)); }
+.g-tegel-vak.dimt .g-tegel-niveau { opacity: 1; transition: opacity .15s ease; }
 .g-tegel-vak.g-laden {
   min-height: 116px;
   border-radius: 22px;

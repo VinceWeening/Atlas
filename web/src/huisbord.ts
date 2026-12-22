@@ -1,6 +1,6 @@
 import type { Bord, HuisTegel } from '../../server/src/huisbeheer';
 import type { Garmin } from './garmin';
-import { icoon, icoonVoor } from './tegels';
+import { dimtNu, icoon, icoonVoor, maakTegel } from './tegels';
 import { APPS } from './tv';
 import { basisApps, tekenTv, type Remote } from './huistv';
 import {
@@ -36,6 +36,8 @@ type Opties = {
   ververs: () => void;
   camera: (id: string) => void;
   regels: () => void;
+  /** Vastgezet op Vandaag van vroeger: wordt eenmalig de indeling van een profiel zonder eigen keuze. */
+  favorieten: () => string[];
 };
 type Item = {
   id: string;
@@ -86,6 +88,7 @@ export function maakHuisbord(root: HTMLElement, o: Opties) {
     opslaan = false,
     aanraken = false;
   let profielVerversing = 0;
+  const overgezet = new Set<string>();
   let bericht = '',
     sleutel = '',
     laatste = 0;
@@ -667,6 +670,20 @@ export function maakHuisbord(root: HTMLElement, o: Opties) {
         body.append(meter);
       }
       body.append(el('small', 'hb-sub', item.sub || item.plek || item.groep));
+    } else if (a && a.bediening) {
+      // Lampen, scènes en schakelaars: dezelfde Glas-tegel als op Ruimtes. Tik = aan/uit, vegen = dimmen,
+      // lang drukken of rechtsklik = details.
+      vak.classList.add('hb-glas');
+      const tegel = maakTegel(a, {
+        plek: item.plek,
+        bezig: o.bezig.has(a.id),
+        gestart: o.gestart.has(a.id),
+        schakel: () => void o.schakel(a),
+        dim: a.soort === 'light' ? (n) => void o.dim(a, n) : undefined,
+        details: () => o.details(a),
+      });
+      if (t.titel) tegel.querySelector('.g-tegel-naam')!.textContent = t.titel;
+      body.append(tegel);
     } else if (a) {
       const boven = el('div', 'hb-rij');
       const actie = knop('', () => void o.schakel(a), 'hb-hoofd');
@@ -719,12 +736,14 @@ export function maakHuisbord(root: HTMLElement, o: Opties) {
       (!force &&
         (concept ||
           aanraken ||
+          dimtNu() ||
           root.hidden ||
           (root.contains(document.activeElement) && document.activeElement?.matches('select:focus'))))
     )
       return;
     items = catalogus();
     const p = profiel();
+    neemVastgezetOver(p);
     const tegels = concept ?? p.tegels ?? basis();
     const sig = JSON.stringify([
       p.id,
@@ -835,6 +854,37 @@ export function maakHuisbord(root: HTMLElement, o: Opties) {
         .find((e) => e.getAttribute('aria-label') === label)
         ?.focus({ preventScroll: true });
   }
+  /** Eenmalig: de oude Vastgezet-tegels worden de indeling van een profiel dat nog geen eigen keuze heeft. */
+  function neemVastgezetOver(p: ReturnType<typeof profiel>) {
+    if (p.tegels != null || concept || opslaan || overgezet.has(p.id) || !alle.length) return;
+    const ids = [...new Set(o.favorieten())].filter((id) => !cameraInstelling(alle.find((a) => a.id === id) ?? { id, naam: '' }));
+    if (!ids.length) return;
+    overgezet.add(p.id);
+    const copy = structuredClone(bord!);
+    copy.profielen.find((q) => q.id === p.id)!.tegels = ids.map((id) => {
+      const item = items.find((i) => i.id === id);
+      return item ? formaat(item) : { id, maat: 'klein' };
+    });
+    void bewaar(copy, p.id).catch(() => overgezet.delete(p.id));
+  }
+  /** Vastzetten vanuit details of Apparaten: een tegel in het gekozen profiel op Vandaag. */
+  async function zetVast(id: string, aan: boolean) {
+    if (!bord) await laad();
+    if (!bord || concept) return;
+    const p = profiel();
+    const huidig = p.tegels ?? basis();
+    const nieuw = aan
+      ? huidig.some((t) => t.id === id)
+        ? huidig
+        : [...huidig, (() => {
+            const item = items.find((i) => i.id === id);
+            return item ? formaat(item) : { id, maat: 'klein' as const };
+          })()]
+      : huidig.filter((t) => t.id !== id);
+    const copy = structuredClone(bord);
+    copy.profielen.find((q) => q.id === p.id)!.tegels = nieuw;
+    await bewaar(copy, p.id);
+  }
   root.addEventListener('pointerdown', () => (aanraken = true));
   window.addEventListener('pointerup', () => (aanraken = false));
   window.addEventListener('pointercancel', () => (aanraken = false));
@@ -867,6 +917,8 @@ export function maakHuisbord(root: HTMLElement, o: Opties) {
     teken();
   }
   return {
+    vast: (id: string) => !!bord && (profiel().tegels ?? (items.length ? basis() : [])).some((t) => t.id === id),
+    zetVast,
     laad: () => {
       void afstand();
       return laad();

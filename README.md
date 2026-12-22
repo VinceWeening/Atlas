@@ -163,7 +163,7 @@ Kosten: standaard `claude-opus-5-5`, ongeveer een cent per vraag, en een paar ce
 
 ## Glas-vormgeving
 
-Atlas heeft vier tabbladen: **Vandaag** (begroeting, briefing, energie en je vastgezette tegels), **Huis** (ruimtes, scènes en Alle lampen uit), **Camera's** en **Media**. Tegels: tik is aan/uit, vegen over een lamp dimt, lang drukken of rechtsklikken opent de details. Je naam voor de begroeting vul je in bij de profielknop › Weergave › Profiel; die staat alleen op je eigen server. Ontwerpkeuzes staan in `docs/design.md`. Het woningmodel uit de cockpitversie is vervallen.
+Atlas heeft vier tabbladen: **Vandaag** (begroeting, briefing, energie en je eigen tegels per profiel, te kiezen met + Tegels en te schikken met Bewerk), **Huis** (alles per ruimte met scènes en Alle lampen uit, plus Apparaten en Regels), **Camera's** en **Media**. Tegels: tik is aan/uit, vegen over een lamp dimt, lang drukken of rechtsklikken opent de details. Je naam voor de begroeting vul je in bij de profielknop › Weergave › Profiel; die staat alleen op je eigen server. Ontwerpkeuzes staan in `docs/design.md`. Het woningmodel uit de cockpitversie is vervallen.
 
 ## Controleren wat werkt
 

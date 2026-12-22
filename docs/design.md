@@ -9,9 +9,10 @@ na een grill-me-interview over indeling, assistent en blinde vlekken.
 - Vier tabbladen: **Vandaag · Huis · Camera’s · Media**. Op een breed scherm een glazen tabbalk bovenin, op de telefoon
   zwevend onderin. Instellingen (en later andere accounts) achter de profielknop rechtsboven.
 - **Vandaag**: begroeting met je naam, een briefing in gewone taal (weer en regen, agenda, vertrek, mail, energie,
-  belangrijke data, afval; elk onderwerp aan of uit), een Energie-kaart uit Garmin en de tegels die je zelf vastzet.
-  Vastgezette tegels staan altijd op dezelfde plek; Atlas voegt er niets aan toe.
-- **Huis**: hoeveel lampen er aan zijn met **Alle lampen uit** (en Ongedaan maken), een rij scènes en per ruimte de
+  belangrijke data, afval; elk onderwerp aan of uit), een Energie-kaart uit Garmin en je eigen tegels per profiel (+ Tegels en Bewerk).
+  Die tegels staan altijd op dezelfde plek; Atlas voegt er niets aan toe. De oude vastgezette tegels werden
+  eenmalig de indeling van het profiel.
+- **Huis**: alles per ruimte. Hoeveel lampen er aan zijn met **Alle lampen uit** (en Ongedaan maken), een rij scènes en per ruimte de
   lampen, tv’s en speakers. Instelknoppen van camera’s en speakers staan alleen bij **Alle apparaten**.
 - **Camera’s**: live en terugkijken, één groot beeld of alle camera’s tegelijk, met Vandaag gezien.
 - **Media**: de afstandsbediening, wat er speelt en de blokken voor Jellyfin, Seerr en downloads.
