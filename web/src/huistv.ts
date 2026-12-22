@@ -111,13 +111,15 @@ export function tekenTv(
   afstanden: Remote[],
   openTv: (id: string) => void,
   ververs: () => void,
+  details?: () => void,
 ) {
   const leden = alle.filter((b): b is Ding & Media => bijElkaar(a, b) && !!b.media && b.bereikbaar);
-  const remote = afstanden.find(
-    (r) =>
-      r.bereikbaar &&
-      (r.id === a.id || tvNaam(r.naam) === tvNaam(a.naam) || r.id.replace(/^remote\./, 'media_player.') === a.id),
-  );
+  const remotes = afstanden.filter((r) => r.bereikbaar);
+  const groep = alle.filter((b) => bijElkaar(a, b));
+  const namen = remotes.filter((r) => tvNaam(r.naam) === tvNaam(a.naam));
+  const remote =
+    remotes.find((r) => groep.some((b) => r.id.replace(/^remote\./, 'media_player.') === b.id)) ??
+    (namen.length === 1 ? namen[0] : undefined);
   const speler =
     leden.find((b) => b.media.staat === 'speelt') ?? leden.find((b) => b.media.staat !== 'uit') ?? leden[0];
   const m = speler?.media;
@@ -126,10 +128,16 @@ export function tekenTv(
   const melding = el('small', 'hb-melding');
   melding.setAttribute('role', 'status');
   const kan = (k: keyof MediaDelen['kan']) => (m?.kan[k] ? speler : leden.find((b) => b.media.kan[k]));
-  async function stuur(f: () => Promise<unknown>) {
-    melding.textContent = '';
+  let volgnummer = 0;
+  async function stuur(f: () => Promise<unknown>, actie = '') {
+    const nr = ++volgnummer;
+    melding.textContent = actie ? actie + ' openen…' : '';
     try {
       await f();
+      if (nr === volgnummer && actie) melding.textContent = actie + ' · opdracht verzonden';
+      setTimeout(() => {
+        if (nr === volgnummer) melding.textContent = '';
+      }, 2800);
       ververs();
     } catch (e) {
       melding.textContent = fout(e);
@@ -138,6 +146,7 @@ export function tekenTv(
   function media(id: string, actie: string, waarde?: string | number | boolean) {
     return stuur(() => post('/api/media/' + encodeURIComponent(id), { actie, waarde }));
   }
+  vak.dataset.staat = aan ? 'aan' : remote || speler ? 'uit' : 'offline';
   const boven = el('div', 'hb-rij');
   const titel = el('strong', 'hb-naam', naam);
   titel.prepend(symbool('tv'));
@@ -145,6 +154,7 @@ export function tekenTv(
   const acties = el('div', 'hb-acties');
   if (remote || speler)
     acties.append(toets('Afstandsbediening ' + naam, 'remote', () => openTv(remote?.id ?? speler!.id)));
+  if (details) acties.append(toets('Details van ' + naam, 'meer', details));
   const power = kan(aan ? 'uit' : 'aan');
   if (power || remote)
     acties.append(
@@ -155,12 +165,17 @@ export function tekenTv(
   boven.append(acties);
   vak.append(boven);
   const info = el('div', 'hb-media');
+  const kunst = el('div', 'tv-hoes');
+  const vuur = /haard|vuur/i.test(m?.titel ?? '');
+  kunst.dataset.vuur = String(vuur);
+  kunst.append(symbool(vuur ? 'vuur' : aan ? 'speel' : 'tv'));
+  info.append(kunst);
   if (m?.beeld && aan) {
     const beeld = el('img');
     beeld.alt = '';
     beeld.src = '/api/media/' + encodeURIComponent(speler.id) + '/beeld';
     beeld.onerror = () => beeld.remove();
-    info.append(beeld);
+    kunst.append(beeld);
   }
   const tekst = el('div');
   tekst.append(
@@ -173,15 +188,22 @@ export function tekenTv(
       'small',
       'hb-sub',
       aan
-        ? [m.onder, m.titel ? m.app : '', m.bron !== m.app ? m.bron : '', m.staat === 'pauze' ? 'Gepauzeerd' : '']
-            .filter(Boolean)
-            .join(' · ')
+        ? [m.onder, m.titel ? m.app : '', m.bron !== m.app ? m.bron : '', ''].filter(Boolean).join(' · ')
         : a.plek || '',
     ),
   );
+  if (aan)
+    tekst.prepend(
+      el(
+        'span',
+        'tv-label',
+        m?.staat === 'speelt' ? 'Nu aan het spelen' : m?.staat === 'pauze' ? 'Gepauzeerd' : 'Actieve bron',
+      ),
+    );
   info.append(tekst);
   vak.append(info);
   const knoppen = el('div', 'hb-transport');
+  const geluid = el('div', 'tv-volume');
   if (aan || remote) {
     const speel = kan('speel');
     if (speel || remote)
@@ -197,11 +219,11 @@ export function tekenTv(
       );
     const vorige = kan('vorige'),
       volgende = kan('volgende');
-    if (vorige) knoppen.append(toets('Vorige op ' + naam, 'vorige', () => media(vorige.id, 'vorige')));
+    if (vorige) knoppen.prepend(toets('Vorige op ' + naam, 'vorige', () => media(vorige.id, 'vorige')));
     if (volgende) knoppen.append(toets('Volgende op ' + naam, 'volgende', () => media(volgende.id, 'volgende')));
     const demp = kan('stil');
     if (demp || remote)
-      knoppen.append(
+      geluid.append(
         toets((demp?.media.stil ? 'Geluid aan' : 'Dempen') + ' op ' + naam, demp?.media.stil ? 'stil' : 'geluid', () =>
           demp ? media(demp.id, 'stil', !demp.media.stil) : stuur(() => afstand(remote!.id, { toets: 'VOLUME_MUTE' })),
         ),
@@ -215,22 +237,45 @@ export function tekenTv(
           : volume
             ? media(volume.id, 'volume', Math.max(0, Math.min(100, volume.media.volume! + (plus ? 3 : -3))))
             : stuur(() => afstand(remote!.id, { toets: plus ? 'VOLUME_UP' : 'VOLUME_DOWN' }));
-      knoppen.append(
-        toets('Zachter op ' + naam, 'min', () => harder(false)),
-        el('span', 'hb-sub', volume ? volume.media.volume + '%' : 'Vol.'),
-        toets('Harder op ' + naam, 'plus', () => harder(true)),
-      );
+      geluid.append(toets('Zachter op ' + naam, 'min', () => harder(false)));
+      if (volume) {
+        const schuif = el('input');
+        schuif.type = 'range';
+        schuif.min = '0';
+        schuif.max = '100';
+        schuif.value = String(volume.media.volume);
+        schuif.setAttribute('aria-label', 'Volume op ' + naam);
+        const waarde = el('output');
+        const toon = () => {
+          waarde.textContent = schuif.value + '%';
+          schuif.setAttribute('aria-valuetext', waarde.textContent);
+        };
+        schuif.oninput = toon;
+        toon();
+        schuif.onchange = () => void media(volume.id, 'volume', Number(schuif.value));
+        geluid.append(schuif, waarde);
+      } else geluid.append(el('span', 'tv-volume-label', 'Volume'));
+      geluid.append(toets('Harder op ' + naam, 'plus', () => harder(true)));
     }
   }
-  if (knoppen.childElementCount) vak.append(knoppen);
+  if (knoppen.childElementCount) info.append(knoppen);
+  if (geluid.childElementCount) vak.append(geluid);
   const apps = el('div', 'hb-snel');
   if (remote)
     for (const id of t.apps ?? basisApps) {
-      const b = knop(APPS[id], () => stuur(() => afstand(remote.id, { app: id })));
-      if (id === 'vuur' || id === 'haard') b.prepend(symbool('vuur'));
+      const b = knop('', () => stuur(() => afstand(remote.id, { app: id }), APPS[id]), 'tv-app');
+      b.dataset.app = id;
+      const icoon = el('span', 'tv-app-icoon');
+      icoon.setAttribute('aria-hidden', 'true');
+      if (id === 'vuur' || id === 'haard') icoon.append(symbool('vuur'));
+      else if (id === 'youtube' || id === 'jellyfin') icoon.append(symbool(id === 'youtube' ? 'speel' : 'film'));
+      else icoon.textContent = id === 'netflix' ? 'N' : id === 'prime' ? 'prime' : 'D+';
+      b.append(icoon, el('span', '', APPS[id]));
       b.title = id === 'vuur' ? 'Haardvideo op YouTube' : id === 'haard' ? 'Losse Open Haard-app op de tv' : APPS[id];
       apps.append(b);
     }
+  if (apps.childElementCount) vak.append(apps);
+  const onder = el('div', 'tv-onder');
   const bronnen = new Map<string, string>();
   for (const lid of leden)
     if (lid.media.kan.bron) for (const b of lid.media.bronnen) if (!bronnen.has(b)) bronnen.set(b, lid.id);
@@ -245,12 +290,12 @@ export function tekenTv(
     );
     kies.setAttribute('aria-label', 'Ingang ' + naam);
     kies.addEventListener('change', () => kies.blur());
-    apps.append(kies);
+    onder.append(kies);
   }
   const hervat = knop('Verder kijken', () => verder(a.naam, remote), 'hb-hervat');
   hervat.prepend(symbool('speel'));
   hervat.title = 'Verder kijken via Jellyfin';
-  if (remote || speler) apps.append(hervat);
-  if (!apps.childElementCount) apps.hidden = true;
-  vak.append(apps, melding);
+  if (remote || speler) onder.prepend(hervat);
+  if (onder.childElementCount) vak.append(onder);
+  vak.append(melding);
 }

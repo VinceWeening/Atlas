@@ -11,6 +11,11 @@ export type Stand = {
   aan: boolean | null;
   /** Wat het paneel nu live volgt of laat zien. */
   modus: Modus;
+  spel?: string;
+  hint?: string;
+  kleur?: string;
+  lopend?: boolean;
+  snelheid?: number;
   /** De laatste tekst op het paneel, als die bekend is. */
   tekst: string | null;
   /** Of de Bluetooth-brug naar het paneel werkt; null = onbekend. */
@@ -22,7 +27,7 @@ export type Stand = {
 export type Actie =
   | { actie: 'aan' }
   | { actie: 'uit' }
-  | { actie: 'tekst'; tekst: string; kleur?: string; lopend?: boolean }
+  | { actie: 'tekst'; tekst: string; kleur?: string; lopend?: boolean; snelheid?: number }
   | { actie: 'score'; a: number; b: number }
   | { actie: 'voetbal' }
   | { actie: 'darts' }
@@ -56,7 +61,14 @@ export function alsActie(w: unknown): Actie | null {
       if (!tekst || tekst.length > 80) return null;
       if (b.kleur !== undefined && (typeof b.kleur !== 'string' || !KLEUR.test(b.kleur))) return null;
       if (b.lopend !== undefined && typeof b.lopend !== 'boolean') return null;
-      return { actie: 'tekst', tekst, kleur: b.kleur as string | undefined, lopend: b.lopend as boolean | undefined };
+      if (b.snelheid !== undefined && (!geheel(b.snelheid, 100) || Number(b.snelheid) < 1)) return null;
+      return {
+        actie: 'tekst',
+        tekst,
+        ...(typeof b.snelheid === 'number' ? { snelheid: b.snelheid } : {}),
+        kleur: b.kleur as string | undefined,
+        lopend: b.lopend as boolean | undefined,
+      };
     }
     case 'score':
       return geheel(b.a, 999) && geheel(b.b, 999) ? { actie: 'score', a: b.a as number, b: b.b as number } : null;
@@ -75,9 +87,11 @@ function tekstVan(s: Record<string, unknown>, modus: Modus): string | null {
   if (modus === 'voetbal') {
     const foot = (s.foot ?? {}) as { matches?: { id?: unknown; home?: Ploeg; away?: Ploeg }[]; shown?: unknown };
     const m = foot.shown != null ? foot.matches?.find((x) => String(x.id) === String(foot.shown)) : undefined;
-    if (m?.home && m.away) return `${woord(m.home.abbr) ?? ''} ${m.home.score ?? 0}-${m.away.score ?? 0} ${woord(m.away.abbr) ?? ''}`.trim();
+    if (m?.home && m.away)
+      return `${woord(m.home.abbr) ?? ''} ${m.home.score ?? 0}-${m.away.score ?? 0} ${woord(m.away.abbr) ?? ''}`.trim();
   }
   if (modus === 'darts') {
+    if (typeof s.seen === 'number' && Date.now() / 1000 - s.seen > 30) return 'Wacht op partij';
     const game = (s.game ?? null) as { players?: { name?: unknown; score?: unknown }[]; active?: unknown } | null;
     const speler = game?.players?.[Number(game.active)];
     if (speler && woord(speler.name)) return `${woord(speler.name)} ${speler.score ?? ''}`.trim();
@@ -88,19 +102,40 @@ function tekstVan(s: Record<string, unknown>, modus: Modus): string | null {
   if (woord(last.left) != null && woord(last.right) != null) return `${woord(last.left)} - ${woord(last.right)}`;
   const label = woord(last.label);
   if (label) return label === 'leeg' ? null : label;
-  const delen = Array.isArray(last.texts) ? last.texts.map((t) => woord((t as { text?: unknown }).text)).filter(Boolean) : [];
+  const delen = Array.isArray(last.texts)
+    ? last.texts.map((t) => woord((t as { text?: unknown }).text)).filter(Boolean)
+    : [];
   return delen.length ? delen.join(' ') : null;
 }
 
 /** Zet de stand van LED Studio (GET /state, ook het antwoord op /send) om naar wat Atlas laat zien. */
 export function vanStudio(s: Record<string, unknown>): Stand {
   const modus = MODI[String(s.mode)] ?? null;
+  const game = s.game as { mode?: unknown; route?: unknown; hint?: unknown; leg?: unknown; done?: unknown } | null;
+  const vers = typeof s.seen !== 'number' || Date.now() / 1000 - s.seen <= 30;
+  const last = s.last as { rgb?: unknown; effect?: unknown; speed?: unknown } | null;
+  const rgb = last?.rgb;
+  const hint =
+    Array.isArray(game?.route) && game.route.length ? game.route.slice(0, 3).map(woord).join(' → ') : woord(game?.hint);
   return {
     bron: 'led-studio',
     bereikbaar: true,
     aan: typeof s.power === 'boolean' ? s.power : null,
     modus,
     tekst: tekstVan(s, modus),
+    ...(modus === 'darts' && game && vers
+      ? {
+          spel: [woord(game.mode), game.leg ? 'Leg ' + game.leg : ''].filter(Boolean).join(' · '),
+          hint: game.done ? 'Afgelopen' : hint || '',
+        }
+      : {}),
+    ...(modus === 'tekst' && Array.isArray(rgb) && rgb.length === 3 && rgb.every((x) => geheel(x, 255))
+      ? {
+          kleur: '#' + rgb.map((x) => x.toString(16).padStart(2, '0')).join(''),
+          lopend: last?.effect === '1',
+          snelheid: typeof last?.speed === 'number' ? last.speed : 60,
+        }
+      : {}),
     // null tot LED Studio de brug voor het eerst gemeten heeft.
     brug: typeof s.bridge === 'boolean' ? s.bridge : null,
     fout: woord(s.error),
@@ -115,7 +150,13 @@ export function naarStudio(a: Actie): Record<string, unknown> {
     case 'uit':
       return { mode: 'power', on: a.actie === 'aan' };
     case 'tekst':
-      return { mode: 'text', text: a.tekst, ...(a.kleur ? { color: a.kleur } : {}), ...(a.lopend !== undefined ? { scroll: a.lopend } : {}) };
+      return {
+        mode: 'text',
+        text: a.tekst,
+        color: a.kleur ?? '#ffffff',
+        speed: a.snelheid ?? 60,
+        ...(a.lopend !== undefined ? { scroll: a.lopend } : {}),
+      };
     case 'score':
       return { mode: 'score', a: a.a, b: a.b };
     case 'voetbal':
@@ -127,12 +168,30 @@ export function naarStudio(a: Actie): Record<string, unknown> {
   }
 }
 
-const GEEN: Stand = { bron: null, bereikbaar: false, aan: null, modus: null, tekst: null, brug: null, fout: null, kan: { voetbal: false, darts: false, score: false } };
+const GEEN: Stand = {
+  bron: null,
+  bereikbaar: false,
+  aan: null,
+  modus: null,
+  tekst: null,
+  brug: null,
+  fout: null,
+  kan: { voetbal: false, darts: false, score: false },
+};
 
 export class Ledpaneel {
   private readonly url = process.env.LED_URL?.trim().replace(/\/+$/, '') || null;
   private readonly sleutel = process.env.LED_KEY?.trim() || null;
-  private voorbeeld: Stand = { ...GEEN, bron: 'voorbeeld', bereikbaar: true, aan: true, brug: true, tekst: 'ATLAS', modus: 'tekst', kan: { voetbal: true, darts: true, score: true } };
+  private voorbeeld: Stand = {
+    ...GEEN,
+    bron: 'voorbeeld',
+    bereikbaar: true,
+    aan: true,
+    brug: true,
+    tekst: 'ATLAS',
+    modus: 'tekst',
+    kan: { voetbal: true, darts: true, score: true },
+  };
 
   /** LED Studio houdt bij elke /state de brug en voetbaldata wakker; vraag dus niet vaker dan nodig. */
   private bewaard: { tijd: number; stand: Stand } | null = null;
@@ -158,7 +217,8 @@ export class Ledpaneel {
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(8000),
     });
-    if (antwoord.status === 401 || antwoord.status === 403) throw new LedFout('LED Studio laat Atlas niet toe. Klopt LED_KEY?');
+    if (antwoord.status === 401 || antwoord.status === 403)
+      throw new LedFout('LED Studio laat Atlas niet toe. Klopt LED_KEY?');
     if (!antwoord.ok) {
       // Bij een fout van Home Assistant stuurt LED Studio 502 met de stand, waarin error de reden geeft.
       const data = (await antwoord.json().catch(() => null)) as Record<string, unknown> | null;
@@ -179,12 +239,13 @@ export class Ledpaneel {
       tekst: p.tekst?.waarde || null,
       brug: null,
       fout: null,
-      kan: { voetbal: false, darts: false, score: false },
+      kan: { voetbal: false, darts: false, score: !!p.tekst },
     };
   }
 
   async stand(): Promise<Stand> {
-    if (this.bewaard && Date.now() - this.bewaard.tijd < 20_000) return this.bewaard.stand;
+    if (this.bewaard && Date.now() - this.bewaard.tijd < (this.bewaard.stand.modus === 'darts' ? 2500 : 20_000))
+      return this.bewaard.stand;
     return this.onthoud(await this.haal());
   }
 
@@ -212,8 +273,8 @@ export class Ledpaneel {
       try {
         return vanStudio(await this.studio('/send', naarStudio(a)));
       } catch (fout) {
-        // Aan/uit en tekst kunnen ook rechtstreeks via Home Assistant; de rest niet.
-        if (!this.ha || (a.actie !== 'aan' && a.actie !== 'uit' && a.actie !== 'tekst')) throw fout;
+        // Via Home Assistant past een eenvoudige stand ook in het tekstveld.
+        if (!this.ha || (a.actie !== 'aan' && a.actie !== 'uit' && a.actie !== 'tekst' && a.actie!=='score')) throw fout;
       }
     }
     if (!this.ha) return this.doeVoorbeeld(a);
@@ -224,21 +285,33 @@ export class Ledpaneel {
     } else if (a.actie === 'tekst') {
       if (!p.tekst) throw new LedFout('Geen tekstveld van het ledpaneel gevonden in Home Assistant', 404);
       await this.ha.zetTekst(p.tekst.id, a.tekst);
+    } else if (a.actie === 'score' && p.tekst) {
+      await this.ha.zetTekst(p.tekst.id, a.a + '-' + a.b);
     } else if (a.actie === 'stop') {
       // Zonder LED Studio volgt het paneel niets live; stoppen hoeft dus niets te doen.
     } else {
-      throw new LedFout('Voetbal, darts en score werken alleen via LED Studio', 409);
+      throw new LedFout('Deze functie vraagt een verbinding met LED Studio', 409);
     }
     return this.viaHa();
   }
 
   private doeVoorbeeld(a: Actie): Stand {
     const v = this.voorbeeld;
+    if(a.actie!=='aan'&&a.actie!=='uit'){delete v.spel;delete v.hint;delete v.kleur;delete v.lopend;delete v.snelheid;}
     if (a.actie === 'aan' || a.actie === 'uit') v.aan = a.actie === 'aan';
-    else if (a.actie === 'tekst') Object.assign(v, { modus: 'tekst', tekst: a.tekst, aan: true });
+    else if (a.actie === 'tekst')
+      Object.assign(v, {
+        modus: 'tekst',
+        tekst: a.tekst,
+        aan: true,
+        kleur: a.kleur,
+        lopend: a.lopend,
+        snelheid: a.snelheid,
+      });
     else if (a.actie === 'score') Object.assign(v, { modus: 'score', tekst: `${a.a} - ${a.b}`, aan: true });
     else if (a.actie === 'voetbal') Object.assign(v, { modus: 'voetbal', tekst: 'AZ 2 - 1 AJA', aan: true });
-    else if (a.actie === 'darts') Object.assign(v, { modus: 'darts', tekst: 'Vince 301', aan: true });
+    else if (a.actie === 'darts')
+      Object.assign(v, { modus: 'darts', tekst: 'Speler 1 · 81', spel: '501 · Leg 2', hint: 'T19 → D12', aan: true });
     else v.modus = null;
     return { ...v };
   }

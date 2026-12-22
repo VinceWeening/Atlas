@@ -4,7 +4,8 @@ import './woning.css';
 import './glas.css';
 import './huis.css';
 import { maakHuisbord } from './huisbord';
-import { cameraInstelling, hoofdApparaten } from './huis-ui';
+import './bediening.css';
+import { bijElkaar, isTv, cameraInstelling, hoofdApparaten } from './huis-ui';
 import { maakRegels } from './regeleditor';
 import './uiterlijk';
 import { vervangMetFocus } from './dom';
@@ -137,7 +138,7 @@ function pasToe() {
   $('huis-ruimtes').hidden = staat.huisWeergave !== 'ruimtes';
   $('huis-regels').hidden = staat.huisWeergave !== 'regels';
   if(staat.scherm==='huis'&&staat.huisWeergave==='regels')void editor.laad();
-  if(staat.scherm==='vandaag')void huisbord.laad();
+  if(staat.scherm==='vandaag'||staat.scherm==='huis')void huisbord.laad();
   document.querySelectorAll<HTMLButtonElement>('[data-huis]').forEach((k) => k.setAttribute('aria-pressed', String(k.dataset.huis === staat.huisWeergave)));
   $('pagina-cameras').hidden = staat.scherm !== 'cameras';
   if (apparatenOpen) apparaten.laad();
@@ -380,6 +381,8 @@ $('briefing-aanpassen').addEventListener('click', () => openInstellingen('scherm
 // Huis
 
 function tekenHuis() {
+  if(staat.scherm==='huis')huisbord.haalAfstand();
+  if($('ruimtes').querySelector('.hb-tv :is(input:active, select:focus)'))return;
   if (dimtNu() || schuiftNu()) return;
   const ruimtes = staat.ruimtes;
   const lampen = alleApparaten().filter((a) => a.soort === 'light');
@@ -396,8 +399,8 @@ function tekenHuis() {
 
   tekenLed();
   const ledHier = ledKamer();
-  const ledLijst = ledHier ? ledTegels() : [];
-  const sleutel = JSON.stringify([ruimtes, staat.overig, [...staat.bezig], [...staat.gestart], ledLijst]);
+  const ledLijst = ledHier ? ledTegels().filter(a=>a.id==='ledpaneel.aan') : [];
+  const sleutel = JSON.stringify([ruimtes, staat.overig, [...staat.bezig], [...staat.gestart], ledLijst,led.stand(), huisbord.tvSleutel()]);
   const vak = $('ruimtes');
   if (vak.dataset.sleutel === sleutel) return;
   vak.dataset.sleutel = sleutel;
@@ -412,9 +415,16 @@ function tekenHuis() {
     return;
   }
   const secties: HTMLElement[] = [];
+  const getoond:Apparaat[]=[];
+  function uniek(a:Apparaat){
+    if(!isTv(a))return true;
+    if(getoond.some(b=>bijElkaar(a,b)))return false;
+    getoond.push(a);return true;
+  }
+  const kamerTegel=(a:Apparaat)=>isTv(a)?huisbord.kamerTv(a):isLed(a.id)?led.kaart():tegel(a);
   for (const r of ruimtes) {
     // Huis is alles per kamer: het ledpaneel staat in de kamer waar het in Home Assistant hangt.
-    const dingen = [...hoofdApparaten(r.apparaten.filter(hoortInHuis)), ...(r === ledHier ? ledLijst : [])];
+    const dingen = [...hoofdApparaten(r.apparaten.filter(hoortInHuis)).filter(uniek), ...(r === ledHier ? ledLijst : [])];
     if (!dingen.length) continue;
     const sectie = maak('section', 'g-sectie g-ruimte');
     sectie.setAttribute('aria-label', r.naam);
@@ -423,16 +433,16 @@ function tekenHuis() {
     const aanHier = lampenHier.filter((d) => d.aan).length;
     kop.append(maak('h2', undefined, r.naam), maak('span', 'g-klein', lampenHier.length ? (aanHier ? `${aanHier} van ${lampenHier.length} aan` : 'Alles uit') : ''));
     const tegels = maak('div', 'g-tegels');
-    tegels.append(...dingen.map((d) => tegel(d)));
+    tegels.append(...dingen.map(kamerTegel));
     sectie.append(kop, tegels);
     secties.push(sectie);
   }
-  const overig = hoofdApparaten(staat.overig.filter(hoortInHuis));
+  const overig = hoofdApparaten(staat.overig.filter(hoortInHuis)).filter(uniek);
   if (overig.length) {
     const details = maak('details', 'g-sectie g-overig');
     const kop = maak('summary', undefined, `Zonder ruimte (${overig.length})`);
     const tegels = maak('div', 'g-tegels');
-    tegels.append(...overig.map((d) => tegel(d)));
+    tegels.append(...overig.map(kamerTegel));
     details.append(kop, tegels);
     secties.push(details);
   }
@@ -452,10 +462,10 @@ function tekenLed() {
   const stand = led.stand();
   tekst($('led-regel'), ledRegel(stand));
   const vak = $('led-tegels');
-  const sleutel = JSON.stringify([tegels, [...staat.bezig].filter(isLed), [...staat.gestart].filter(isLed)]);
+  const sleutel = JSON.stringify([stand,tegels, [...staat.bezig].filter(isLed), [...staat.gestart].filter(isLed)]);
   if (vak.dataset.sleutel === sleutel) return;
   vak.dataset.sleutel = sleutel;
-  vervangMetFocus(vak, ...tegels.map((t) => tegel(t)));
+  vervangMetFocus(vak, led.kaart());
 }
 $('led-open').addEventListener('click', () => led.open());
 
@@ -508,7 +518,7 @@ function openDetails(a: Apparaat) {
   kop.append(bol, maak('p', 'g-klein', `${plek ? `${plek} · ` : ''}${staatTekst(a)}`));
   inhoud.push(kop);
 
-  if (a.bediening) {
+  if (a.bediening && !isTv(a)) {
     const rij = maak('div', 'lamp');
     rij.append(maak('div', 'lamp-info', a.bediening === 'start' ? 'Starten' : 'Aan of uit'));
     if (a.bediening === 'start') {
@@ -584,7 +594,9 @@ async function bewaarInst(deel: Partial<Instellingen>) {
   } catch (fout) {
     console.error('Bewaren mislukt', fout);
     meldFout('Bewaren lukte niet');
+    return false;
   }
+  return true;
 }
 
 function zetInst(inst: Instellingen, eerste = false) {
@@ -944,7 +956,7 @@ const huisbord=maakHuisbord($('huis-bord'),{
   apparaten:inventaris, huis:()=>staat.huis, garmin:()=>staat.inst?.blokken.garmin===false?null:staat.garmin,
   storing:()=>staat.apparatenFout, details:a=>isLed(a.id)?led.open():openDetails(vind(a.id)??a),
   schakel:a=>schakel(vind(a.id)??a), dim:(a,n)=>dim(vind(a.id)??a,n),
-  bezig:staat.bezig, gestart:staat.gestart, openTv, ververs:herlaadNaBedienen,
+  bezig:staat.bezig, gestart:staat.gestart, kamerUpdate:tekenHuis, openTv, ververs:herlaadNaBedienen,
   regels:()=>kiesScherm('huis',{weergave:'regels'}),
   favorieten:()=>staat.inst?.favorieten??[],
   camera:id=>{cameraScherm.zet(staat.huis?.cameras??[]);cameraScherm.openGroot(id);},
@@ -1018,6 +1030,9 @@ setInterval(() => zichtbaar() && staat.scherm === 'media' && void laadApps(), 30
 setInterval(() => zichtbaar() && void laadOverzicht(), 60_000);
 setInterval(() => zichtbaar() && void laadVertrek(), 120_000);
 setInterval(() => zichtbaar() && void laadGarmin(), 60_000);
+setInterval(()=>{
+  if(zichtbaar()&&ledAan()&&led.stand()?.modus==='darts'&&['huis','vandaag'].includes(staat.scherm))void led.laad();
+},3000);
 // Het ledpaneel rustig volgen: alleen als het blok aan staat en je Huis of Vandaag (met de ledtegels op je bord) ziet.
 setInterval(() => {
   if (!zichtbaar() || !ledAan()) return;

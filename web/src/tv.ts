@@ -105,7 +105,7 @@ export function maakTvBediening() {
 
   function snelkoppelingen(id: string) {
     const sleutel = `atlas-tv-snelkoppelingen:${id}`;
-    let gekozen: App[] = ['youtube', 'netflix'];
+    let gekozen: App[] = ['vuur','jellyfin','youtube', 'netflix'];
     try {
       const opgeslagen = JSON.parse(localStorage.getItem(sleutel) ?? 'null');
       if (Array.isArray(opgeslagen)) gekozen = opgeslagen.filter((app): app is App => typeof app === 'string' && Object.hasOwn(APPS, app));
@@ -157,9 +157,35 @@ export function maakTvBediening() {
     if (remote?.bereikbaar) {
       const vak = document.createElement('div');
       vak.className = 'tv-afstand';
+      const pad=groep(remote.id,'tv-pad','Richtingstoetsen',['DPAD_UP','DPAD_LEFT','DPAD_CENTER','DPAD_RIGHT','DPAD_DOWN']);
+      let begin:{id:number;x:number;y:number}|null=null;
+      let veeg=false;
+      pad.addEventListener('pointerdown',e=>{
+        if(!e.isPrimary||e.button!==0)return;
+        begin={id:e.pointerId,x:e.clientX,y:e.clientY};
+        veeg=false;
+        if(e.target instanceof Element)e.target.setPointerCapture(e.pointerId);
+      });
+      pad.addEventListener('pointercancel',()=>{begin=null;});
+      pad.addEventListener('pointerup',e=>{
+        if(begin?.id!==e.pointerId)return;
+        const dx=e.clientX-begin.x,dy=e.clientY-begin.y;
+        begin=null;
+        if(Math.max(Math.abs(dx),Math.abs(dy))<26)return;
+        veeg=true;
+        const toets=Math.abs(dx)>Math.abs(dy)?dx>0?'DPAD_RIGHT':'DPAD_LEFT':dy>0?'DPAD_DOWN':'DPAD_UP';
+        void verstuur(remote.id,{toets});
+      });
+      pad.addEventListener('click',e=>{
+        if(veeg&&e.detail>0){e.stopImmediatePropagation();e.preventDefault();}
+        veeg=false;
+      },true);
+      const uitleg=document.createElement('p');
+      uitleg.className='tv-veegtekst';
+      uitleg.textContent='Veeg of tik om te navigeren';
       vak.append(
         groep(remote.id, 'tv-rij', 'Home en terug', ['BACK', 'HOME', 'POWER']),
-        groep(remote.id, 'tv-pad', 'Richtingstoetsen', ['DPAD_UP', 'DPAD_LEFT', 'DPAD_CENTER', 'DPAD_RIGHT', 'DPAD_DOWN']),
+        pad,uitleg,
         groep(remote.id, 'tv-rij tv-media', 'Geluid en afspelen', ['VOLUME_DOWN', 'VOLUME_UP', 'VOLUME_MUTE', 'MEDIA_PLAY_PAUSE']),
         snelkoppelingen(remote.id),
       );

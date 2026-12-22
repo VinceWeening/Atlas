@@ -205,12 +205,18 @@ export class VoorbeeldHuis {
       lamp: { rgb:true, helderheid: l.helderheid, dimbaar: l.dimbaar, kleurtemp: l.kleurtemp },
     });
     const sensor = (id: string, naam: string, tekst: string): Apparaat => ({ id, naam, soort: 'sensor', tekst, aan: null, bediening: null, bereikbaar: true });
+    const spelers = this.mediaLijst.map((m): Apparaat => ({
+      id:m.id, naam:m.naam, soort:'media_player',
+      tekst:m.media.staat==='speelt'&&m.media.titel?'Speelt · '+m.media.titel:m.media.staat==='uit'?'Uit':'Aan',
+      aan:m.media.staat!=='uit',bediening:'schakel',bereikbaar:true,media:m.media
+    }));
     return {
       ruimtes: this.staat.kamers.map((k) => ({
         id: k.id,
         naam: k.naam,
         verdieping: k.verdieping,
         apparaten: [
+          ...(k.id==='woonkamer'?[spelers[0]]:[]),
           ...k.lampen.map(alsApparaat),
           ...(k.temperatuur != null ? [sensor(`sensor.${k.id}_temperatuur`, 'Temperatuur', `${k.temperatuur.toLocaleString('nl-NL')} °C`)] : []),
           // Het ledpaneel hangt in het voorbeeldhuis op het bureau; Atlas zet zijn tegels in die kamer.
@@ -218,18 +224,7 @@ export class VoorbeeldHuis {
         ],
       })),
       overig: [
-        ...this.mediaLijst.map(
-          (m): Apparaat => ({
-            id: m.id,
-            naam: m.naam,
-            soort: 'media_player',
-            tekst: m.media.staat === 'speelt' && m.media.titel ? `Speelt · ${m.media.titel}` : m.media.staat === 'uit' ? 'Uit' : 'Aan',
-            aan: m.media.staat !== 'uit',
-            bediening: 'schakel',
-            bereikbaar: true,
-            media: m.media,
-          }),
-        ),
+        ...spelers.slice(1),
         ...this.staat.scenes.map((s): Apparaat => ({ id: s.id, naam: s.naam, soort: 'scene', tekst: '', aan: null, bediening: 'start', bereikbaar: true })),
       ],
     };

@@ -1,0 +1,536 @@
+/* Het afspeelvlak blijft donker zodat een hoes ook in lichte modus goed zichtbaar is. */
+.hb-tv {
+  container-type: inline-size;
+  isolation: isolate;
+  --scherm: #131923;
+  --tv-tekst: #f9fbff;
+  --tv-zacht: #c6d0df;
+  --tv-knop: #303948;
+  --tv-keuze: #b0d7ff;
+  color: var(--tv-tekst);
+  background: var(--scherm);
+  border-color: #64748b60;
+}
+.hb-tv.hb-kamertv {
+  grid-column: span 2;
+  grid-row: auto;
+}
+.hb-tv .hb-body {
+  padding: 18px;
+  gap: 14px;
+  justify-content: center;
+  background:
+    radial-gradient(ellipse at 4% 0%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 72%),
+    linear-gradient(145deg, #192332, #0e111a);
+  color: var(--tv-tekst);
+}
+.hb-tv .hb-body .hb-rij {
+  gap: 4px;
+}
+.hb-tv .hb-body .hb-naam {
+  font-size: 1.04rem;
+  flex: 1;
+  letter-spacing: -0.02em;
+}
+.hb-tv .hb-body .hb-naam svg {
+  color: inherit;
+}
+.hb-tv .hb-body .hb-acties {
+  gap: 5px;
+}
+.hb-tv .hb-body :is(button, select) {
+  min-height: 44px;
+  background: #ffffff14;
+  color: var(--tv-tekst);
+  border: 0;
+  box-shadow: inset 0 1px #ffffff12;
+  transition:
+    background 0.16s,
+    transform 0.15s;
+}
+.hb-tv .hb-body .hb-rond {
+  width: 44px;
+  height: 44px;
+}
+.hb-tv .hb-body button:active,
+.g-app .tv-dialog button:active {
+  transform: scale(0.94);
+  background: #ffffff35;
+}
+.hb-tv .hb-body :is(button, select, input):focus-visible {
+  outline: 3px solid #9edbff;
+  outline-offset: 2px;
+}
+.hb-tv [data-staat='aan'] .hb-acties button:last-child:nth-child(n + 2) {
+  color: #ffd0c9;
+}
+.hb-tv .hb-body .hb-media {
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 2px 0;
+}
+.hb-tv .hb-media > div:nth-child(2) {
+  flex: 1 1 98px;
+  min-width: 0;
+}
+.hb-tv .hb-media strong {
+  font-size: clamp(1.25rem, 5cqi, 1.7rem);
+  line-height: 1.12;
+  letter-spacing: -0.035em;
+  color: #fff;
+}
+.hb-tv .hb-media small,
+.hb-tv .hb-sub {
+  color: var(--tv-zacht);
+  font-size: 0.875rem;
+}
+.tv-label {
+  display: block;
+  color: var(--tv-zacht);
+  font-size: 0.8125rem;
+  font-weight: 550;
+  margin-bottom: 4px;
+}
+.tv-hoes {
+  width: clamp(58px, 19cqi, 108px);
+  aspect-ratio: 1;
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 18%;
+  background:
+    radial-gradient(circle at 68% 32%, #fff4d0 0 7%, transparent 8%),
+    linear-gradient(168deg, #15458b, #9b9be0 45%, #f7baa7 67%, #3b4380);
+}
+.tv-hoes:before,
+.tv-hoes:after {
+  content: '';
+  position: absolute;
+  inset: 30% -25% -10%;
+  background: linear-gradient(120deg, #454779, #151d45);
+  clip-path: polygon(0 60%, 35% 12%, 72% 54%, 100% 24%, 100% 100%, 0 100%);
+}
+.tv-hoes:after {
+  top: 50%;
+  transform: scaleX(-1);
+  background: linear-gradient(155deg, #294572, #090e28);
+}
+.tv-hoes > .hb-svg {
+  display: none;
+}
+.tv-hoes[data-vuur='true'] {
+  background: radial-gradient(ellipse at bottom, #fc9c38 3%, #be411a 46%, #3e1117 90%);
+}
+.tv-hoes[data-vuur='true']::before,
+.tv-hoes[data-vuur='true']::after {
+  display: none;
+}
+.tv-hoes[data-vuur='true'] > .hb-svg {
+  display: block;
+  width: 60%;
+  height: 60%;
+  fill: #ffdd85;
+  stroke: #ffedc5;
+}
+.hb-tv .tv-hoes img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 2;
+  border-radius: 0;
+}
+.hb-tv .hb-body .hb-transport {
+  flex-wrap: nowrap;
+  gap: 0;
+  margin-inline: auto;
+}
+.hb-tv .hb-body .hb-transport button {
+  background: transparent;
+  box-shadow: none;
+  color: white;
+}
+.hb-tv .hb-body .hb-transport .hb-rond:only-child,
+.hb-tv .hb-body .hb-transport .hb-rond:nth-child(2):not(:last-child) {
+  background: white;
+  color: #101827;
+}
+.hb-tv .hb-transport svg {
+  fill: currentColor;
+}
+.tv-volume,
+.tv-onder {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.tv-volume {
+  background: #0003;
+  border-radius: 24px;
+  padding: 0 3px;
+  gap: 0;
+}
+.hb-tv .hb-body .tv-volume button {
+  background: none;
+  box-shadow: none;
+}
+.tv-volume output,
+.tv-volume-label {
+  font-size: 0.875rem;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  padding-inline: 5px;
+}
+.tv-volume-label {
+  flex: 1;
+  text-align: center;
+}
+.hb-tv .tv-volume input[type='range'] {
+  accent-color: #e6f4ff;
+  flex: 1;
+  min-width: 54px;
+  height: 44px;
+  margin: 0;
+}
+.hb-tv .hb-body .hb-snel {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(60px, 100%), 1fr));
+  gap: 7px;
+  border-color: #ffffff21;
+  padding-top: 14px;
+}
+.hb-tv .hb-body .tv-app {
+  background: none;
+  padding: 0;
+  box-shadow: none;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.tv-app-icoon {
+  width: 56px;
+  height: 46px;
+  max-width: 100%;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  background: linear-gradient(150deg, #ff9828, #dc3416);
+  color: #fff;
+  font-size: 21px;
+  font-weight: 750;
+  box-shadow:
+    inset 0 1px #fff4,
+    0 4px 12px #0002;
+}
+.hb-tv .tv-app-icoon .hb-svg {
+  color: #fff;
+  width: 25px;
+  height: 25px;
+  fill: currentColor;
+  stroke-width: 1;
+}
+.tv-app[data-app='jellyfin'] .tv-app-icoon {
+  background: linear-gradient(150deg, #332655, #141a36);
+}
+.hb-tv [data-app='jellyfin'] .tv-app-icoon svg {
+  fill: none;
+  color: #a8b7ff;
+  stroke-width: 2.1;
+}
+.tv-app[data-app='youtube'] .tv-app-icoon {
+  background: #e50d20;
+}
+.tv-app[data-app='netflix'] .tv-app-icoon {
+  background: #08090b;
+  color: #ff273c;
+  font-size: 28px;
+  font-weight: 900;
+}
+.tv-app[data-app='prime'] .tv-app-icoon {
+  background: #075cac;
+  font-size: 15px;
+}
+.tv-app[data-app='disney'] .tv-app-icoon {
+  background: linear-gradient(#0b8898, #072849);
+}
+.hb-tv .hb-body .tv-onder > * {
+  flex: 1 1 120px;
+  border-radius: 22px;
+  font-size: 0.875rem;
+  padding: 8px 10px;
+  text-overflow: ellipsis;
+}
+.hb-tv .hb-body .hb-hervat {
+  background: #eaf3ff;
+  color: #10243e;
+  font-weight: 650;
+}
+.hb-tv .hb-hervat svg {
+  width: 16px;
+  fill: currentColor;
+}
+.hb-tv .hb-melding {
+  color: #ffe0a6;
+}
+.hb-tv .hb-body[data-staat='offline'] {
+  background: var(--tv-knop);
+  gap: 8px;
+}
+.hb-tv [data-staat='offline'] .tv-hoes {
+  display: none;
+}
+.hb-tv:has([data-staat='offline']) {
+  grid-row: auto;
+}
+@container (max-width:350px) {
+  .hb-tv .hb-body {
+    padding: 14px;
+    gap: 11px;
+  }
+  .hb-tv .hb-body .hb-snel {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .hb-tv .hb-body .hb-media:has(.hb-transport button:nth-child(2)) .hb-transport {
+    flex: 1 0 100%;
+    justify-content: center;
+  }
+}
+@container (max-width:247px) {
+  .hb-tv .hb-body .hb-snel {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .hb-tv .hb-body .hb-transport {
+    flex-wrap: wrap;
+  }
+  .hb-tv .hb-body .hb-rij,
+  .tv-volume {
+    justify-content: center;
+  }
+  .tv-hoes {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hb-tv .hb-body :is(button, select) {
+    transition: none !important;
+    transform: none !important;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .hb-tv .hb-body :is(button, select) {
+    background: var(--tv-knop);
+  }
+}
+@media (hover: hover) {
+  .hb-tv .hb-body button:hover {
+    box-shadow: inset 0 0 0 2px #c2dcff80;
+  }
+}
+
+.led-kaart {
+  display: grid;
+  grid-column: span 2;
+  align-content: center;
+  gap: 12px;
+  padding: 18px;
+  border-radius: 24px;
+  min-width: 0;
+}
+.led-kop,
+.led-acties,
+.g-led-tempo,
+.g-led-live {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.led-kop {
+  justify-content: space-between;
+  font-size: 1.08rem;
+}
+.led-kop .g-pil[aria-pressed='true'],
+.g-led-live [aria-pressed='true'] {
+  background: #abf0dc;
+  color: #0d3731;
+}
+.led-kaart .g-led-voorbeeld,
+.g-led-inhoud .g-led-voorbeeld {
+  width: 100%;
+  height: auto;
+  min-width: 0;
+  box-sizing: border-box;
+  aspect-ratio: 4;
+  min-height: 74px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border-radius: 16px;
+}
+.led-kaart .g-led-voorbeeld {
+  cursor: pointer;
+}
+.led-kaart .g-led-voorbeeld span,
+.g-led-inhoud .g-led-voorbeeld span {
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  line-height: 1.4;
+  mask-image: radial-gradient(circle, #000 1.35px, transparent 1.65px);
+  mask-size: 3.3px 3.3px;
+  font-size: clamp(23px, 6vw, 36px);
+}
+.led-acties button,
+.g-led-tabs button {
+  flex: 1;
+  justify-content: center;
+  min-height: 44px;
+}
+.led-acties button,
+.g-led .g-pil {
+  min-height: 44px;
+  padding: 9px 14px;
+}
+.g-led-tabs {
+  display: flex;
+  align-items: center;
+  padding: 4px;
+  background: var(--g-mat);
+  border-radius: 18px;
+}
+.g-led-tabs button {
+  color: inherit;
+  font: inherit;
+  font-weight: 550;
+  font-size: 0.95rem;
+  background: none;
+  border: 0;
+  border-radius: 14px;
+  cursor: pointer;
+}
+.g-led-tabs button[aria-pressed='true'] {
+  background: var(--g-mat-vast);
+  box-shadow: 0 2px 6px #0001;
+}
+.g-led-tempo input {
+  flex: 1;
+  min-width: 62px;
+  min-height: 44px;
+  accent-color: var(--ijs);
+}
+.g-led-live h3,
+.g-led-live p {
+  width: 100%;
+}
+.g-led-inhoud .g-led-bericht {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.g-led-inhoud .g-led-bericht-tekst {
+  flex: 1 0 100%;
+}
+.g-led-inhoud .g-led-score-rij {
+  justify-content: space-around;
+  gap: 4px;
+}
+.g-led-inhoud .g-led-teller-vak {
+  gap: 4px;
+}
+.g-led-inhoud .g-led-getal {
+  font-size: clamp(20px, 5vw, 27px);
+}
+.g-led-inhoud .g-led-kleur {
+  width: 44px;
+  height: 44px;
+}
+.g-led-inhoud .g-led-staat {
+  overflow-wrap: anywhere;
+}
+.g-led-inhoud :is(input, button, a):focus-visible,
+.led-kaart button:focus-visible {
+  outline: 3px solid var(--g-focus);
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :not(.minder-beweging) .g-led-voorbeeld[data-loop='true'] span {
+    max-width: none;
+    justify-self: start;
+    animation: led-loop var(--duur, 10s) linear infinite;
+  }
+  @keyframes led-loop {
+    from {
+      transform: translateX(10%);
+    }
+    to {
+      transform: translateX(-104%);
+    }
+  }
+}
+.g-app .tv-dialog .tv-toets {
+  min-height: 48px;
+}
+.g-app .tv-dialog .tv-pad {
+  border-radius: 30%;
+  background: linear-gradient(150deg, #333d50, #161b25);
+  box-shadow:
+    inset 0 1px #ffffff42,
+    0 6px 26px #10203522;
+}
+.g-app .tv-dialog .tv-pad .tv-toets svg {
+  color: #eef6ff;
+}
+.g-app .tv-dialog .tv-pad [data-toets='DPAD_CENTER'] {
+  background: #f8fbff;
+  color: #141824;
+  box-shadow: 0 3px 9px #0002;
+}
+.g-app .tv-dialog .tv-toets[data-app='vuur'] {
+  --appkleur: #ff8f35;
+}
+.g-app .tv-dialog .tv-toets[data-app='jellyfin'] {
+  --appkleur: #8a95ff;
+}
+
+.g-app .tv-dialog .tv-pad {
+  touch-action: none;
+  user-select: none;
+}
+.tv-veegtekst {
+  font-size: 0.875rem;
+  text-align: center;
+  margin: 0;
+  color: var(--g-tekst-2);
+}
+@media (min-width: 761px) {
+  .g-tegels:has(.hb-kamertv, .led-kaart) {
+    align-items: start;
+  }
+}
+@media (max-width: 370px) {
+  .g-led-inhoud .g-led-score-rij {
+    flex-direction: column;
+  }
+  .g-led-inhoud .g-led-streep {
+    display: none;
+  }
+  .g-led-inhoud .g-led-kleuren {
+    justify-content: space-between;
+    gap: 2px;
+  }
+  .g-led-inhoud .g-led-kleur {
+    width: 42px;
+    height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .g-app .tv-dialog button:active {
+    transform: none;
+  }
+}
+.minder-beweging .g-led-voorbeeld span {
+  animation: none !important;
+}

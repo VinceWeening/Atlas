@@ -5,6 +5,7 @@ import { APPS } from './tv';
 import { basisApps, tekenTv, type Remote } from './huistv';
 import {
   api,
+  bijElkaar,
   cameraInstelling,
   dialoog,
   el,
@@ -32,6 +33,7 @@ type Opties = {
   details: (a: Ding) => void;
   schakel: (a: Ding) => Promise<void>;
   dim: (a: Ding, n: number) => Promise<void>;
+  kamerUpdate: () => void;
   openTv: (id: string) => void;
   ververs: () => void;
   camera: (id: string) => void;
@@ -95,7 +97,12 @@ export function maakHuisbord(root: HTMLElement, o: Opties) {
   let items: Item[] = [];
   let alle: Ding[] = [];
   const profiel = () => bord!.profielen.find((p) => p.id === profielId) ?? bord!.profielen[0];
-  const vind = (t: HuisTegel) => items.find((i) => i.id === t.id);
+  function canoniek(id: string) {
+    if (!id.startsWith('media_player.')) return id;
+    const speler = alle.find((a) => a.id === id);
+    return speler && isTv(speler) ? (items.find((i) => i.apparaat && bijElkaar(i.apparaat, speler))?.id ?? id) : id;
+  }
+  const vind = (t: HuisTegel) => {const id=canoniek(t.id);return items.find((i) => i.id === id);};
   function catalogus() {
     const huis = o.huis(),
       g = o.garmin();
@@ -111,18 +118,22 @@ export function maakHuisbord(root: HTMLElement, o: Opties) {
     for (const a of hoofdApparaten(alle)) {
       if (cameraInstelling(a) || /^(switch|light)\..*_(?:crossfade|loudness|autoplay|ungroup|schermstatus)$/.test(a.id))
         continue;
-      if (a.id.startsWith('sensor.garmin_connect_')) continue;
+      if (
+        a.id.startsWith('sensor.garmin_connect_') ||
+        (a.id.startsWith('switch.led_ble_') && alle.some((b) => b.id === 'ledpaneel.aan'))
+      )
+        continue;
       const groep = a.id.startsWith('ledpaneel.')
         ? 'Ledpaneel'
         : isTv(a)
-        ? 'Televisies'
-        : a.soort === 'light'
-          ? 'Lampen'
-          : a.bediening === 'start'
-            ? 'Scènes'
-            : a.bediening
-              ? 'Apparaten'
-              : 'Informatie';
+          ? 'Televisies'
+          : a.soort === 'light'
+            ? 'Lampen'
+            : a.bediening === 'start'
+              ? 'Scènes'
+              : a.bediening
+                ? 'Apparaten'
+                : 'Informatie';
       voeg({
         id: a.id,
         naam: a.naam,
@@ -340,7 +351,7 @@ export function maakHuisbord(root: HTMLElement, o: Opties) {
     const lijst = el('div', 'hb-lijst');
     let zoek = '',
       groep = '';
-    const selectie = new Set(concept!.map((t) => t.id));
+    const selectie = new Set(concept!.map((t) => canoniek(t.id)));
     const toevoegingen = new Set<string>();
     const klaar = knop(
       'Klaar',
@@ -859,7 +870,9 @@ export function maakHuisbord(root: HTMLElement, o: Opties) {
   /** Eenmalig: de oude Vastgezet-tegels worden de indeling van een profiel dat nog geen eigen keuze heeft. */
   function neemVastgezetOver(p: ReturnType<typeof profiel>) {
     if (p.tegels != null || concept || opslaan || overgezet.has(p.id) || !alle.length) return;
-    const ids = [...new Set(o.favorieten())].filter((id) => !cameraInstelling(alle.find((a) => a.id === id) ?? { id, naam: '' }));
+    const ids = [...new Set(o.favorieten())].filter(
+      (id) => !cameraInstelling(alle.find((a) => a.id === id) ?? { id, naam: '' }),
+    );
     if (!ids.length) return;
     overgezet.add(p.id);
     const copy = structuredClone(bord!);
@@ -874,15 +887,20 @@ export function maakHuisbord(root: HTMLElement, o: Opties) {
     if (!bord) await laad();
     if (!bord || concept) return;
     const p = profiel();
+    items = catalogus();
+    id = canoniek(id);
     const huidig = p.tegels ?? basis();
     const nieuw = aan
-      ? huidig.some((t) => t.id === id)
+      ? huidig.some((t) => canoniek(t.id) === id)
         ? huidig
-        : [...huidig, (() => {
-            const item = items.find((i) => i.id === id);
-            return item ? formaat(item) : { id, maat: 'klein' as const };
-          })()]
-      : huidig.filter((t) => t.id !== id);
+        : [
+            ...huidig,
+            (() => {
+              const item = items.find((i) => i.id === id);
+              return item ? formaat(item) : { id, maat: 'klein' as const };
+            })(),
+          ]
+      : huidig.filter((t) => canoniek(t.id) !== id);
     const copy = structuredClone(bord);
     copy.profielen.find((q) => q.id === p.id)!.tegels = nieuw;
     await bewaar(copy, p.id);
@@ -917,9 +935,26 @@ export function maakHuisbord(root: HTMLElement, o: Opties) {
       remotes = [];
     }
     teken();
+    o.kamerUpdate();
+  }
+  function kamerTv(a: Ding) {
+    const lijst = o.apparaten();
+    const instellingen = bord && profiel().tegels?.find((t) => lijst.some((b) => b.id === t.id && bijElkaar(a, b)));
+    const t = instellingen || { id: a.id, maat: 'breed' as const };
+    const vak = el('article', 'hb hb-kaart hb-tv hb-kamertv');
+    vak.style.setProperty('--accent', t.kleur ?? PAL[1]);
+    vak.setAttribute('aria-label', t.titel || a.naam);
+    const body = el('div', 'hb-body');
+    tekenTv(body, a, t, lijst, remotes, o.openTv, o.ververs, () => o.details(a));
+    vak.append(body);
+    return vak;
   }
   return {
-    vast: (id: string) => !!bord && (profiel().tegels ?? (items.length ? basis() : [])).some((t) => t.id === id),
+    kamerTv,
+    haalAfstand: () => void afstand(),
+    tvSleutel: () => [remotes, bord?.versie, profielId],
+    vast: (id: string) =>
+      !!bord && (profiel().tegels ?? (items.length ? basis() : [])).some((t) => canoniek(t.id) === canoniek(id)),
     zetVast,
     laad: () => {
       void afstand();

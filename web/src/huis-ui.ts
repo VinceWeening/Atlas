@@ -101,6 +101,8 @@ export async function api<T>(pad: string, data?: unknown, method = 'PUT'): Promi
 }
 
 const paden: Record<string, string> = {
+  meer:'M5 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2 M12 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2 M19 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2',
+  film:'M12 2Q9 2 3 19Q3 22 12 21Q21 22 21 19Q15 2 12 2Z M12 10l-3 7h6z',
   temperatuur: 'M14 13.5V5a3 3 0 0 0-6 0v8.5a5 5 0 1 0 6 0z M11 17v-6 M17 6h3 M17 10h2',
   hart: 'M20 5c-3-3-6-2-8 1-2-3-5-4-8-1-5 5 2 11 8 16 6-5 13-11 8-16z M3 12h5l2-3 3 6 2-3h6',
   camera:
