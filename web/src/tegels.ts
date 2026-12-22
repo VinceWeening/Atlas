@@ -9,7 +9,7 @@ export type TegelApparaat = {
   aan: boolean | null;
   bediening: 'schakel' | 'start' | null;
   bereikbaar: boolean;
-  lamp?: { helderheid: number | null; dimbaar: boolean; kleurtemp: { min: number; max: number; nu: number | null } | null } | null;
+  lamp?: { rgb?:boolean; helderheid: number | null; dimbaar: boolean; kleurtemp: { min: number; max: number; nu: number | null } | null } | null;
 };
 
 export type TegelOpties = {
@@ -40,6 +40,7 @@ export const soortVan = (a: Pick<TegelApparaat, 'soort'>): Soort =>
 /** Wat er onder de naam staat. */
 export function staatTekst(a: TegelApparaat, gestart = false) {
   if (!a.bereikbaar) return 'Niet bereikbaar';
+  if (a.soort === 'ledpaneel') return gestart ? 'Verstuurd' : a.tekst;
   if (a.bediening === 'start') return gestart ? 'Gestart' : a.soort === 'script' ? 'Script' : 'Scène';
   if (a.soort === 'light') return a.aan ? (a.lamp?.helderheid != null ? `Aan · ${a.lamp.helderheid}%` : 'Aan') : 'Uit';
   if (a.soort === 'media_player') return a.tekst || (a.aan ? 'Aan' : 'Uit');
@@ -66,12 +67,23 @@ const PAD: Record<string, string> = {
   koffer: '<rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/><path d="M3 12.5h18"/>',
   bestek: '<path d="M6 2.5v7a2.5 2.5 0 0 0 5 0v-7"/><path d="M8.5 2.5v19"/><path d="M18 2.5c-2 1.4-3 3.6-3 6.5v3h3v9.5"/>',
   rolluik: '<rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="M3 8h18M3 12h18M3 16h18"/>',
+  paneel: '<rect x="2" y="7" width="20" height="10" rx="2"/><path d="M6 10.5h.01M9 10.5h.01M12 10.5h.01M15 10.5h.01M18 10.5h.01M6 13.5h.01M9 13.5h.01M12 13.5h.01M15 13.5h.01M18 13.5h.01"/>',
+  tekst: '<path d="M4 7V5h16v2"/><path d="M12 5v14"/><path d="M9 19h6"/>',
+  voetbal: '<circle cx="12" cy="12" r="9"/><path d="m12 7.5 4 2.9-1.5 4.7h-5L8 10.4z"/><path d="M12 3v4.5M16 10.4l4.3-1.4M14.5 15.1l2.7 3.7M9.5 15.1l-2.7 3.7M8 10.4 3.7 9"/>',
+  darts: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/><path d="m13 11 7-7M17 4h3v3"/>',
+  score: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M12 5v14"/><path d="M7 10v4M16 10h2v2h-2v2h2"/>',
+  stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+  bericht: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-5A8 8 0 1 1 21 12Z"/>',
   ventilator: '<circle cx="12" cy="12" r="2"/><path d="M12 10c0-4 1-7 4-7 2 0 3 2 2 4l-4 3"/><path d="M14 12c4 0 7 1 7 4 0 2-2 3-4 2l-3-4"/><path d="M12 14c0 4-1 7-4 7-2 0-3-2-2-4l4-3"/><path d="M10 12c-4 0-7-1-7-4 0-2 2-3 4-2l3 4"/>',
 };
 
 /** Een passend icoon bij naam en soort: een bureaulamp, spots, buitenlamp, tv, speaker, of een scène voor de nacht. */
 export function icoonVoor(a: Pick<TegelApparaat, 'id' | 'naam' | 'soort'>) {
   const t = `${a.id} ${a.naam}`.toLowerCase();
+  if (a.soort === 'ledpaneel') {
+    const deel = a.id.split('.')[1] ?? '';
+    return deel.startsWith('bericht_') ? 'bericht' : ({ aan: 'paneel', tekst: 'tekst', voetbal: 'voetbal', darts: 'darts', score: 'score', stop: 'stop' } as Record<string, string>)[deel] ?? 'paneel';
+  }
   if (a.soort === 'scene' || a.soort === 'script') {
     if (/nacht|slaap|slapen|bed/.test(t)) return 'maan';
     if (/tv|film|kijken/.test(t)) return 'film';

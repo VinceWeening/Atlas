@@ -35,6 +35,7 @@ export type Instellingen = {
   vertrek: { reistijd: number; plekken: { naam: string; minuten: number }[] };
   assistent: { vragen: boolean; hardop: boolean; cloud: boolean; overMij: string };
   weergave: { rustig: boolean; beweging: boolean; agendaAantal: number; mailAantal: number };
+  ledpaneel?: { berichten: { id: string; tekst: string; kleur: string; lopend: boolean }[] };
 };
 type Opties = {
   frigate: { ingesteld: boolean; bereikbaar: boolean };
@@ -108,6 +109,12 @@ const BLOKGROEPEN: [string, [string, string, string][]][] = [
       ['jellyfin', 'Verder kijken', 'Wat je in Jellyfin aan het kijken bent'],
       ['seerr', 'Aanvragen', 'Seerr: wat er wacht en wat er klaar is'],
       ['downloads', 'Downloads', 'Sonarr en Radarr'],
+    ],
+  ],
+  [
+    'Huis',
+    [
+      ['ledpaneel', 'Ledpaneel', 'Tegels voor het ledpaneel op Huis: aan/uit, tekst, voetbal, darts en score'],
     ],
   ],
   [
@@ -452,48 +459,13 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
     return sectie;
   }
 
-  /** De tegels op Vandaag: volgorde en weghalen. Toevoegen gaat met Bewerken op Vandaag of met de ster bij Alle apparaten. */
-  async function tekenSnelkoppelingen(inst: Instellingen) {
+  /** De tegels op Vandaag kies en schik je op Vandaag zelf, per profiel. */
+  async function tekenSnelkoppelingen(_inst: Instellingen) {
     const sectie = maak('section', 'inst-sectie');
-    sectie.append(maak('h3', 'lbl', 'VASTGEZET OP VANDAAG'));
-    let namen = new Map<string, string>();
-    try {
-      const data = (await (await fetch('/api/apparaten')).json()) as { ruimtes: { apparaten: { id: string; naam: string }[] }[]; overig: { id: string; naam: string }[] };
-      namen = new Map([...data.ruimtes.flatMap((r) => r.apparaten), ...data.overig].map((a) => [a.id, a.naam]));
-    } catch {
-      // Dan de technische namen.
-    }
-    const lijst = maak('div');
-    const teken = () => {
-      const ids = inst.favorieten;
-      if (!ids.length) {
-        lijst.replaceChildren(maak('p', 'muted klein', 'Nog niets vastgezet. Kies tegels met Bewerken op Vandaag, of met de ster bij Huis › Alle apparaten.'));
-        return;
-      }
-      lijst.replaceChildren(
-        ...ids.map((id, i) => {
-          const rij = maak('div', 'lamp');
-          rij.append(maak('div', 'lamp-info', namen.get(id) ?? id));
-          const knoppen = maak('div', 'inst-rij');
-          const zet = async (nieuw: string[]) => {
-            inst = await bewaar({ favorieten: nieuw });
-            teken();
-          };
-          const omhoog = knop('↑', 'knop zacht');
-          omhoog.setAttribute('aria-label', `${namen.get(id) ?? id} eerder zetten`);
-          omhoog.disabled = i === 0;
-          omhoog.addEventListener('click', () => zet(ids.map((x, j) => (j === i - 1 ? id : j === i ? ids[i - 1] : x))));
-          const weg = knop('×', 'knop zacht');
-          weg.setAttribute('aria-label', `${namen.get(id) ?? id} weghalen`);
-          weg.addEventListener('click', () => zet(ids.filter((x) => x !== id)));
-          knoppen.append(omhoog, weg);
-          rij.append(knoppen);
-          return rij;
-        }),
-      );
-    };
-    teken();
-    sectie.append(lijst);
+    sectie.append(
+      maak('h3', 'lbl', 'TEGELS OP VANDAAG'),
+      maak('p', 'muted klein', 'Kies je tegels op Vandaag met + Tegels en schik ze met Bewerk. Elk profiel heeft een eigen indeling. Vastzetten kan ook in de details van een tegel of met de ster bij Huis › Apparaten.'),
+    );
     return sectie;
   }
 
@@ -769,7 +741,7 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
     ['scherm', 'Weergave'],
     ['data', 'Data'],
     ['meldingen', 'Meldingen'],
-    ['knoppen', 'Vastgezet'],
+    ['knoppen', 'Tegels'],
     ['koppelingen', 'Koppelingen'],
   ] as const;
   type Tab = (typeof TABS)[number][0];

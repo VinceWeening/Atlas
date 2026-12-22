@@ -289,7 +289,7 @@ body { font-family: var(--sans); color: var(--g-tekst); background: var(--grond)
 .g-verbinding::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--g-let-op); }
 .g-verbinding[data-staat="fout"]::before { background: var(--g-fout); }
 
-/* Vandaag: briefing naast de energiekaart, daaronder de vastgezette tegels. */
+/* Vandaag: briefing naast de energiekaart, daaronder je eigen tegels (het profielbord). */
 .g-boven { display: flex; flex-wrap: wrap; gap: 24px; margin-top: 28px; align-items: stretch; }
 .g-briefing { flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 18px; padding-top: 4px; }
 .g-briefing-tekst { margin: 0; max-width: 680px; font-size: 22px; line-height: 1.45; font-weight: 500; letter-spacing: -0.005em; text-wrap: pretty; }
@@ -402,20 +402,21 @@ body { font-family: var(--sans); color: var(--g-tekst); background: var(--grond)
 .g-tegel-vak[data-aan="true"][data-soort="tv"] .g-tegel-icoon { background: var(--g-tv); color: var(--g-tv-inkt); }
 .g-tegel-vak[data-aan="true"][data-soort="scene"] .g-tegel-icoon { background: var(--g-scene); color: var(--g-scene-inkt); }
 .g-tegel-vak[data-aan="true"][data-soort="schakel"] .g-tegel-icoon { background: var(--g-schakel); color: var(--g-schakel-inkt); }
-/* De helderheid als warme vulling van links: vegen over de tegel maakt hem groter of kleiner. */
+/* Zoals in Apple Woning: een brandende lamp is een rustige lichte tegel met een warm icoon en "Aan · 80%". De
+   helderheid verschijnt pas als zachte warme vulling zolang je over de tegel veegt, zonder harde streep. */
 .g-tegel-niveau {
   position: absolute;
   inset: 0;
   z-index: 0;
   width: var(--niveau, 0%);
-  background: linear-gradient(90deg, rgba(255, 178, 63, 0.16), rgba(255, 178, 63, 0.3));
-  border-right: 2px solid rgba(255, 178, 63, 0.55);
+  background: linear-gradient(90deg, rgba(255, 196, 92, 0.22), rgba(255, 196, 92, 0.34));
   pointer-events: none;
-  transition: width 0.2s ease;
+  opacity: 0;
+  transition: width 0.2s ease, opacity 0.25s ease;
 }
 .g-tegel-niveau[hidden] { display: none; }
 .g-tegel-vak.dimt .g-tegel { transform: scale(1.02); }
-.g-tegel-vak.dimt .g-tegel-niveau { transition: none; background: linear-gradient(90deg, rgba(255, 178, 63, 0.26), rgba(255, 178, 63, 0.42)); }
+.g-tegel-vak.dimt .g-tegel-niveau { opacity: 1; transition: opacity 0.15s ease; }
 .g-tegel-vak.g-laden {
   min-height: 116px;
   border-radius: 22px;
@@ -932,3 +933,68 @@ body { font-family: var(--sans); color: var(--g-tekst); background: var(--grond)
 .minder-glas :is(.g-glas, .g-mat, .g-tegel-vak:not([data-aan="true"]) .g-tegel, .g-app .media-kaart, .g-app dialog.gl) {
   background: var(--g-mat-vast);
 }
+
+/* ------------------------------------------------------------------------------------------------------------ */
+/* Ledpaneel */
+
+.g-led-sectie .g-sectie-kop h2 { margin-right: auto; }
+.g-led-sectie .g-sectie-kop .g-klein { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g-led .gl-in { display: grid; gap: 16px; }
+.g-led-inhoud { display: grid; gap: 18px; }
+/* Een smalle zwarte strook in de verhouding van het paneel (64×16), met de tekst in een puntjesletter. */
+.g-led-voorbeeld {
+  display: grid;
+  place-items: center;
+  height: 88px;
+  padding: 0 16px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #050608 radial-gradient(circle, rgba(255, 255, 255, 0.07) 0.9px, transparent 1.1px) 0 0 / 6px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.g-led-voorbeeld span {
+  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-size: clamp(18px, 5vw, 30px);
+  letter-spacing: 0.08em;
+  color: #ffffff;
+  text-shadow: 0 0 10px rgba(255, 255, 255, 0.35);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.g-led-voorbeeld[data-aan="false"] { opacity: 0.55; }
+.g-led-staat { margin: -8px 0 0; }
+.g-led-let-op { margin: -8px 0 0; color: var(--warm-licht); }
+.g-led-vorm { display: grid; gap: 10px; }
+.g-led-label { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.g-led-label .lbl { margin: 0; }
+.g-led-vorm .inst-veld { width: 100%; box-sizing: border-box; }
+.g-led-kleuren { display: flex; flex-wrap: wrap; gap: 8px; }
+.g-led-kleur {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  background: radial-gradient(circle, var(--kleur) 0 13px, transparent 14px), var(--vlak-1);
+  cursor: pointer;
+}
+.g-led-kleur[aria-checked="true"] { border-color: var(--ijs); }
+.g-led-kleur:focus-visible { outline: 2px solid var(--ijs); outline-offset: 2px; }
+.g-led-loop { display: flex; align-items: center; gap: 8px; min-height: 44px; color: var(--g-tekst-2); }
+.g-led-loop input { width: 20px; height: 20px; accent-color: var(--ijs); }
+.g-led-score, .g-led-berichten { display: grid; gap: 10px; }
+.g-led-score h3, .g-led-berichten h3 { margin: 0; }
+.g-led-berichten p { margin: 0; }
+.g-led-score-rij { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.g-led-teller-vak { display: flex; align-items: center; gap: 10px; }
+.g-led-teller-vak .g-pil { min-width: 44px; justify-content: center; }
+.g-led-getal { min-width: 3ch; text-align: center; font-family: 'Geist Mono', ui-monospace, monospace; font-size: 28px; font-variant-numeric: tabular-nums; }
+.g-led-streep { color: var(--g-tekst-2); font-size: 22px; }
+.g-led-bericht { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.g-led-bericht-tekst { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 10px; }
+.g-led-bericht-tekst::before { content: ''; flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--kleur); box-shadow: 0 0 0 1px rgba(127, 127, 140, 0.45); }
+#led-open { white-space: nowrap; }
+@media (max-width: 760px) { #led-regel { display: none; } }
+.g-led-weg { min-width: 44px; justify-content: center; }
+.g-led-onder { justify-content: flex-start; }

@@ -1,3 +1,4 @@
+import { huisBeheer } from './huisbeheer.js';
 import { garminUit } from './garmin.js';
 import { existsSync } from 'node:fs';
 import { Readable } from 'node:stream';
@@ -20,6 +21,7 @@ import { type Beurt, aiAan, aiGeladen, aiModel, aiModelStaat, beantwoord, claude
 import { ruimte } from './ruimte.js';
 import { versie } from './versie.js';
 import { VoorbeeldHuis, voorbeeld } from './voorbeeld.js';
+import { LedFout, Ledpaneel, alsActie } from './ledpaneel.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const webDir = resolve(process.env.WEB_DIR ?? resolve(here, '../../web/dist'));
@@ -35,6 +37,7 @@ app.get('/api/health', async (_request, reply) => {
 
 const ha = haInstellingen();
 const huis = ha ? new HomeAssistant(ha) : new VoorbeeldHuis();
+const ledpaneel = new Ledpaneel(huis instanceof HomeAssistant ? huis : null);
 app.log.info(ha ? `Home Assistant op ${ha.url}` : 'Geen HA_URL en HA_TOKEN ingesteld, het huis toont voorbeeldgegevens.');
 
 /** Zet de eigen namen uit het tandwiel over de namen uit Home Assistant, overal waar een apparaat met id en naam staat. */
@@ -61,6 +64,8 @@ function metEigenNamen<T>(data: T): T {
 
 // Alleen gewone entiteitnamen van het juiste soort komen door naar Home Assistant.
 const entiteit = (soort: string, waarde: string) => (new RegExp(`^${soort}\\.[a-z0-9_]+$`).test(waarde) ? waarde : null);
+
+huisBeheer(app, huis);
 
 const meldingen = Meldingen.uitOmgeving(huis, app.log);
 
@@ -242,6 +247,18 @@ app.get<{ Params: { bron: string; id: string } }>('/api/films/poster/:bron/:id',
   }
 });
 
+app.get('/api/huis/verder',async (_request,reply)=>{
+  try{return reply.header('cache-control','no-store').send(await films.hervatten());}
+  catch(fout){return filmFout(reply,fout,'Kan Jellyfin niet bereiken.');}
+});
+app.post<{Body:{sessie?:string;id?:string}}>('/api/huis/verder',{bodyLimit:1024},async(request,reply)=>{
+  const {sessie,id}=request.body??{};
+  if(typeof sessie!=='string'||(!/^[a-f0-9-]{8,40}$/i.test(sessie)&&!(filmsProef&&sessie==='voorbeeld'))||!speelVerzoek({id}))
+    return reply.code(400).send({fout:'Kies een actieve Jellyfin-tv en titel.'});
+  try{return await films.speel(id!,sessie);}
+  catch(fout){return filmFout(reply,fout,'Kan deze titel niet hervatten.');}
+});
+
 app.post('/api/films/speel', { bodyLimit: 1024 }, async (request, reply) => {
   const verzoek = speelVerzoek(request.body);
   if (!verzoek) return reply.code(400).send({ fout: 'Ongeldige titel' });
@@ -279,8 +296,22 @@ app.post<{ Params: { id: string }; Body: { aan?: unknown } }>('/api/apparaat/:id
   return { ok: true };
 });
 
+// Het ledpaneel: via LED Studio (LED_URL, LED_KEY) of anders rechtstreeks via Home Assistant.
+app.get('/api/ledpaneel', async () => ledpaneel.stand());
+
+app.post('/api/ledpaneel', { bodyLimit: 1024 }, async (request, reply) => {
+  const actie = alsActie(request.body);
+  if (!actie) return reply.code(400).send({ fout: 'Onbekende opdracht voor het ledpaneel' });
+  try {
+    return await ledpaneel.doe(actie);
+  } catch (fout) {
+    app.log.warn(fout);
+    if (fout instanceof LedFout) return reply.code(fout.code).send({ fout: fout.message });
+    return reply.code(502).send({ fout: 'Het ledpaneel is niet bereikbaar' });
+  }
+});
+
 app.get('/api/tv-remotes', async (_request, reply) => {
-  if (!(huis instanceof HomeAssistant)) return [];
   try {
     return metEigenNamen(await huis.tvRemotes());
   } catch (fout) {
@@ -295,7 +326,6 @@ app.post<{ Params: { id: string }; Body: { toets?: unknown; app?: unknown } }>('
   const knop = tvApp === undefined && TV_TOETSEN.includes(toets as TvToets);
   const appGeldig = toets === undefined && typeof tvApp === 'string' && Object.hasOwn(TV_APPS, tvApp);
   if (!id || (!knop && !appGeldig)) return reply.code(400).send({ fout: 'Onbekende afstandsbediening of opdracht' });
-  if (!(huis instanceof HomeAssistant)) return reply.code(404).send({ fout: 'Geen tv-afstandsbediening' });
   const afstandsbediening = (await huis.tvRemotes()).find((tv) => tv.id === id);
   if (!afstandsbediening?.bereikbaar) return reply.code(404).send({ fout: 'Tv-afstandsbediening niet bereikbaar' });
   if (knop) await huis.tvToets(id, toets as TvToets);
@@ -486,6 +516,20 @@ app.get('/api/status', async () => {
         ? { naam: 'Frigate', staat: 'goed', tekst: `${frigate.value.length} camera's` }
         : { naam: 'Frigate', staat: 'let-op', tekst: 'Gevonden maar reageert niet.' },
   );
+  {
+    const led = await ledpaneel.stand().catch(() => null);
+    lijst.push(
+      !led?.bron
+        ? { naam: 'Ledpaneel', staat: 'uit', tekst: ledpaneel.studioIngesteld ? led?.fout ?? 'LED Studio is niet bereikbaar.' : 'Niet gevonden in Home Assistant; vul eventueel LED_URL en LED_KEY in voor LED Studio.' }
+        : led.bron === 'voorbeeld'
+          ? { naam: 'Ledpaneel', staat: 'uit', tekst: 'Voorbeeldpaneel.' }
+          : led.fout
+            ? { naam: 'Ledpaneel', staat: 'let-op', tekst: `${led.fout} Aan/uit en tekst gaan nu via Home Assistant.` }
+            : led.brug === false
+              ? { naam: 'Ledpaneel', staat: 'let-op', tekst: 'LED Studio werkt, maar de Bluetooth-brug naar het paneel niet.' }
+              : { naam: 'Ledpaneel', staat: 'goed', tekst: led.bron === 'led-studio' ? 'Via LED Studio: aan/uit, tekst, score, voetbal en darts' : 'Via Home Assistant: aan/uit en tekst' },
+    );
+  }
   lijst.push({
     naam: 'Meldingen op de telefoon',
     staat: inst.meldingen.telefoon && inst.meldingen.toestel ? 'goed' : 'uit',
@@ -671,7 +715,7 @@ if (existsSync(webDir)) {
   app.log.warn(`Geen webbestanden gevonden in ${webDir}. Draai eerst "npm run build".`);
 }
 
-await app.listen({ host: '0.0.0.0', port });
+await app.listen({ host: process.env.ATLAS_LOCAL === '1' ? '127.0.0.1' : '0.0.0.0', port });
 
 // Spraak en AI: ontbreekt een model nog, dan haalt Atlas het zelf op. Op de achtergrond, en elk uur opnieuw kijken.
 const modellen = () => {

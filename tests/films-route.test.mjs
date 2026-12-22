@@ -69,6 +69,25 @@ async function start(scenario, t) {
   };
 }
 
+test('Verder kijken controleert de gekozen tv, accounthistorie en positie voor afspelen',async t=>{
+  const sessies=[
+    {Id:'1122334455667788',UserId:'11112222',Client:'Jellyfin Android TV',DeviceName:'Boven'},
+    {Id:TV,UserId:'33334444',Client:'Jellyfin Android TV',DeviceName:'Beneden'},
+    {Id:'99999999',Client:'Web',DeviceName:'PC'},
+  ];
+  const api=await start({sleutels:['jellyfin'],sessies,hervat:true},t);
+  const lijst=await api('/api/huis/verder',200);
+  assert.deepEqual(lijst.map(s=>s.tv),['Boven','Beneden']);
+  assert.equal(lijst[1].items[0].percentage,38);
+  const startOp=(sessie,id,status)=>api('/api/huis/verder',status,{methode:'POST',body:{id,sessie}});
+  await startOp('99999999',DUNE,409);
+  await startOp('12345678',DUNE,409);
+  await startOp(TV,'44444444',409);
+  await startOp('../invalid',DUNE,400);
+  const gestart=await startOp(TV,DUNE,200);
+  assert.equal(gestart.tv,'Beneden');
+});
+
 test('zonder Seerr-sleutel: zoeken en aanvragen geven een duidelijke fout', async (t) => {
   const api = await start({ sleutels: ['jellyfin'], sessies: [] }, t);
   const zoek = await api('/api/films/zoek?q=dune', 503);

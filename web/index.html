@@ -72,24 +72,21 @@
         </section>
         <section class="g-kaart g-mat g-garmin" id="garmin" aria-label="Energie volgens Garmin" hidden></section>
       </div>
-      <section class="g-sectie" aria-labelledby="vastgezet-kop">
-        <div class="g-sectie-kop">
-          <h2 id="vastgezet-kop">Vastgezet</h2>
-          <button type="button" class="g-pil g-mat" id="vastgezet-bewerk" aria-pressed="false">Bewerken</button>
-        </div>
-        <div class="g-tegels" id="vastgezet"></div>
-      </section>
+      <!-- Jouw eigen tegels per profiel: kiezen met + Tegels, schikken met Bewerk. -->
+      <div id="huis-bord" class="hb" aria-label="Jouw tegels"></div>
     </section>
 
-    <!-- Huis: per ruimte de lampen, tv’s en speakers; scènes bovenaan; alles in één lijst onder Alle apparaten. -->
+    <!-- Huis: alles per ruimte (lampen, tv’s, speakers) met scènes bovenaan; alles in één lijst onder Apparaten; Regels. -->
     <section class="g-scherm" id="scherm-huis" aria-labelledby="huis-titel" hidden>
       <div class="g-scherm-kop">
         <h1 class="g-titel" id="huis-titel">Huis</h1>
         <div class="g-segment g-mat" role="group" aria-label="Weergave van het huis">
           <button type="button" data-huis="ruimtes" aria-pressed="true">Ruimtes</button>
-          <button type="button" data-huis="apparaten" aria-pressed="false">Alle apparaten</button>
+          <button type="button" data-huis="apparaten" aria-pressed="false">Apparaten</button>
+          <button type="button" data-huis="regels" aria-pressed="false">Regels</button>
         </div>
       </div>
+      <div id="huis-regels" class="hb" hidden></div>
       <div id="huis-ruimtes">
         <div class="g-samenvatting">
           <p id="lampen-aan" aria-live="polite"></p>
@@ -101,6 +98,14 @@
         <section class="g-sectie" id="scenes-sectie" aria-labelledby="scenes-kop" hidden>
           <div class="g-sectie-kop"><h2 id="scenes-kop">Scènes</h2></div>
           <div class="g-scenes" id="scenes"></div>
+        </section>
+        <section class="g-sectie g-led-sectie" id="led-sectie" aria-labelledby="led-kop" hidden>
+          <div class="g-sectie-kop">
+            <h2 id="led-kop">Ledpaneel</h2>
+            <span class="g-klein" id="led-regel" aria-live="polite"></span>
+            <button type="button" class="g-pil g-mat" id="led-open">Tekst en score</button>
+          </div>
+          <div class="g-tegels" id="led-tegels"></div>
         </section>
         <div id="ruimtes"></div>
       </div>
@@ -203,13 +208,6 @@
   <dialog class="gl g-venster instellingen g-details" id="tegel-venster" aria-labelledby="tegel-titel"><div class="gl-in paneel">
     <div class="kop"><h2 class="kamer-naam" id="tegel-titel"></h2><button type="button" class="tv-sluit" id="tegel-sluit" aria-label="Details sluiten"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
     <div id="tegel-inhoud"></div>
-  </div></dialog>
-
-  <dialog class="gl g-venster instellingen g-kiezen" id="kies-venster" aria-labelledby="kies-titel"><div class="gl-in paneel">
-    <div class="kop"><h2 class="kamer-naam" id="kies-titel">Tegels kiezen</h2><button type="button" class="tv-sluit" id="kies-sluit" aria-label="Tegels kiezen sluiten"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
-    <p class="muted klein">Wat je hier aanzet, staat op Vandaag. Altijd op dezelfde plek, in de volgorde waarin je het kiest.</p>
-    <input class="inst-veld" id="kies-zoek" type="search" placeholder="Zoek een lamp, scène of apparaat" aria-label="Zoek een lamp, scène of apparaat">
-    <div id="kies-lijst" class="g-kies-lijst"></div>
   </div></dialog>
 
   <dialog class="gl g-venster instellingen camera-groot" id="opname" aria-labelledby="opname-titel"><div class="gl-in paneel">
