@@ -35,6 +35,7 @@ export type Instellingen = {
   vertrek: { reistijd: number; plekken: { naam: string; minuten: number }[] };
   assistent: { vragen: boolean; hardop: boolean; cloud: boolean; overMij: string };
   weergave: { rustig: boolean; beweging: boolean; agendaAantal: number; mailAantal: number };
+  ledpaneel?: { berichten: { id: string; tekst: string; kleur: string; lopend: boolean }[] };
 };
 type Opties = {
   frigate: { ingesteld: boolean; bereikbaar: boolean };
@@ -108,6 +109,12 @@ const BLOKGROEPEN: [string, [string, string, string][]][] = [
       ['jellyfin', 'Verder kijken', 'Wat je in Jellyfin aan het kijken bent'],
       ['seerr', 'Aanvragen', 'Seerr: wat er wacht en wat er klaar is'],
       ['downloads', 'Downloads', 'Sonarr en Radarr'],
+    ],
+  ],
+  [
+    'Huis',
+    [
+      ['ledpaneel', 'Ledpaneel', 'Tegels voor het ledpaneel op Huis: aan/uit, tekst, voetbal, darts en score'],
     ],
   ],
   [

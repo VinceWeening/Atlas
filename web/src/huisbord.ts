@@ -112,7 +112,9 @@ export function maakHuisbord(root: HTMLElement, o: Opties) {
       if (cameraInstelling(a) || /^(switch|light)\..*_(?:crossfade|loudness|autoplay|ungroup|schermstatus)$/.test(a.id))
         continue;
       if (a.id.startsWith('sensor.garmin_connect_')) continue;
-      const groep = isTv(a)
+      const groep = a.id.startsWith('ledpaneel.')
+        ? 'Ledpaneel'
+        : isTv(a)
         ? 'Televisies'
         : a.soort === 'light'
           ? 'Lampen'

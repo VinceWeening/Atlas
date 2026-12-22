@@ -695,6 +695,24 @@ export class HomeAssistant {
   }
 
   /** Lampen die nu aan zijn, voor "Alles uit?". */
+  /**
+   * Het ledpaneel zoals de integratie BLE LED Pixel Display het in Home Assistant zet: een schakelaar (aan/uit) en een
+   * tekstveld dat op het paneel komt. Atlas gebruikt dit als LED Studio niet bereikbaar is.
+   */
+  async ledpaneel(): Promise<{ schakelaar: { id: string; aan: boolean; bereikbaar: boolean } | null; tekst: { id: string; waarde: string } | null }> {
+    const toestanden = (await (await this.vraag('/api/states')).json()) as Toestand[];
+    const s = toestanden.find((t) => /^switch\.led_ble_[a-z0-9_]+$/.test(t.entity_id));
+    const t = toestanden.find((x) => /^text\.led_ble_[a-z0-9_]*display$/.test(x.entity_id));
+    return {
+      schakelaar: s ? { id: s.entity_id, aan: s.state === 'on', bereikbaar: s.state !== 'unavailable' } : null,
+      tekst: t ? { id: t.entity_id, waarde: t.state === 'unknown' || t.state === 'unavailable' ? '' : t.state } : null,
+    };
+  }
+
+  async zetTekst(entiteit: string, waarde: string) {
+    await this.vraag('/api/services/text/set_value', { method: 'POST', body: JSON.stringify({ entity_id: entiteit, value: waarde }) });
+  }
+
   async lampenAan() {
     const toestanden = (await (await this.vraag('/api/states')).json()) as Toestand[];
     return toestanden.filter((t) => t.entity_id.startsWith('light.') && t.state === 'on').map((t) => t.entity_id);
