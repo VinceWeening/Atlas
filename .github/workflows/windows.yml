@@ -64,4 +64,4 @@ jobs:
         run: >
           gh release create "windows-v$VERSIE" installer/*-setup.exe
           --target "$GITHUB_SHA" --title "Atlas voor Windows $VERSIE"
-          --notes "Installeer hem in Atlas via het tandwiel › Koppelingen › Zoeken naar update." --latest
+          --notes "Installeer hem in Atlas via het tandwiel › Updates › Zoeken naar update." --latest

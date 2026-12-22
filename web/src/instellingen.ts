@@ -1,6 +1,7 @@
 // Het tandwiel: blokken aan/uit, startscherm, belangrijke data en de Google-koppeling.
 import { meldFout } from './melding';
-import { kiesUiterlijk, uiterlijk, type Thema } from './uiterlijk';
+import { isAvond, kiesUiterlijk, uiterlijk, type Thema } from './uiterlijk';
+import { leesTijd } from './tijdveld';
 
 type Scherm = 'vandaag' | 'huis' | 'cameras' | 'media';
 declare global {
@@ -104,7 +105,7 @@ const BLOKGROEPEN: [string, [string, string, string][]][] = [
       ['vertrek', 'Vertrekhulp', 'Hoe laat je weg moet voor een afspraak met een plek'],
       ['mail', 'Mail', 'Hoeveel belangrijke mails er wachten'],
       ['garmin', 'Energie', 'Body Battery uit Garmin, ook als kaart op Vandaag'],
-      ['belangrijk', 'Belangrijke data', 'Deadlines uit het tabblad Data, vanaf twee weken van tevoren'],
+      ['belangrijk', 'Belangrijke data', 'Deadlines, vanaf twee weken van tevoren'],
       ['afval', 'Afvalkalender', 'Wat er morgen aan de straat moet'],
     ],
   ],
@@ -168,13 +169,25 @@ function periodeRij(naam: string, uitleg: string, p: Periode, bewaar: (p: Period
   const tijden = maak('div', 'inst-tijden');
   for (const deel of ['van', 'tot'] as const) {
     const veld = maak('input', 'inst-veld tijd-veld');
-    veld.type = 'time';
+    // Een eigen veld op de pc: dat van de browser toont AM/PM als Windows op Engels staat. Op de telefoon het vertrouwde wieltje.
+    if (matchMedia('(pointer: coarse)').matches) veld.type = 'time';
+    else {
+      veld.type = 'text';
+      veld.maxLength = 5;
+      veld.autocomplete = 'off';
+      veld.addEventListener('focus', () => veld.select());
+      veld.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') veld.blur();
+      });
+    }
     veld.value = p[deel];
     veld.setAttribute('aria-label', `${naam} ${deel}`);
     veld.addEventListener('change', async () => {
-      if (!/^\d{2}:\d{2}$/.test(veld.value)) return;
+      const tijd = leesTijd(veld.value);
+      veld.value = tijd ?? p[deel];
+      if (!tijd) return;
       const vorig = p;
-      p = { ...p, [deel]: veld.value };
+      p = { ...p, [deel]: tijd };
       try {
         await bewaar(p);
       } catch {
@@ -192,7 +205,7 @@ function periodeRij(naam: string, uitleg: string, p: Periode, bewaar: (p: Period
 }
 
 let openen: ((tab?: string) => void) | null = null;
-/** Opent het tandwiel, eventueel op een tabblad: scherm, data, meldingen, knoppen of koppelingen. */
+/** Opent het tandwiel, eventueel op een tabblad: scherm, onderdelen, data, meldingen, assistent, koppelingen of updates. */
 export function openInstellingen(tab?: string) {
   openen?.(tab);
 }
@@ -218,7 +231,7 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
 
     // Profiel: je naam voor de begroeting. Later komen hier ook andere accounts.
     const profiel = maak('section', 'inst-sectie');
-    profiel.append(maak('h3', 'lbl', 'PROFIEL'), maak('p', 'muted klein', 'Je naam staat alleen op je eigen server en wordt gebruikt voor de begroeting op Vandaag.'));
+    profiel.append(maak('h3', 'inst-titel', 'Jouw naam'), maak('p', 'muted klein', 'Voor de begroeting op Vandaag.'));
     const naamVorm = maak('form', 'inst-rij');
     const naamVeld = maak('input', 'inst-veld');
     naamVeld.value = inst.profiel?.naam ?? '';
@@ -243,7 +256,7 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
     profiel.append(naamVorm, naamStatus);
 
     const rust = maak('section', 'inst-sectie');
-    rust.append(maak('h3', 'lbl', 'KLEUREN EN WEERGAVE'), maak('p', 'muted klein', 'Kleuren en transparantie kies je per apparaat. De overige instellingen gelden voor pc en telefoon samen.'));
+    rust.append(maak('h3', 'inst-titel', 'Kleuren'), maak('p', 'muted klein', 'Geldt alleen op dit apparaat.'));
     const kleurRij = maak('label', 'lamp');
     kleurRij.append(maak('span', 'lamp-info', 'Kleurmodus'));
     const kleur = maak('select', 'inst-veld inst-thema');
@@ -251,21 +264,27 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
     kleur.value = uiterlijk().thema;
     const kleurStatus = maak('p', 'muted klein');
     kleurStatus.setAttribute('role', 'status');
-    const kleurBewaren = (gelukt: boolean) => { kleurStatus.textContent = gelukt ? 'Opgeslagen op dit apparaat.' : 'Toegepast. Je browser kan de keuze niet bewaren voor de volgende keer.'; };
+    const kleurBewaren = (gelukt: boolean) => {
+      kleurStatus.textContent = !gelukt
+        ? 'Toegepast. Je browser kan de keuze niet bewaren voor de volgende keer.'
+        : isAvond() && kleur.value !== 'donker' ? `Bewaard. Atlas blijft nog donker tot ${uiterlijk().avond.tot}.` : '';
+    };
     kleur.addEventListener('change', () => kleurBewaren(kiesUiterlijk({ thema: kleur.value as Thema })));
     kleurRij.append(kleur);
-    rust.append(kleurRij, schakelaarRij('Minder transparantie', uiterlijk().minderGlas, async (aan) => {
-      kleurBewaren(kiesUiterlijk({ minderGlas: aan }));
-    }, 'Vaste achtergronden maken tekst en knoppen beter leesbaar. Je systeemvoorkeur blijft leidend.'), kleurStatus);
-    const bewaarW = async (deel: Partial<Instellingen['weergave']>) => { inst = await bewaar({ weergave: deel }); };
     rust.append(
-      schakelaarRij('Animaties', inst.weergave.beweging, (aan) => bewaarW({ beweging: aan }), 'Uit: directe overgangen. Je systeemvoorkeur voor minder beweging blijft leidend'),
+      kleurRij,
+      periodeRij('Donker in de avond', 'Wordt vanzelf donker en ’s ochtends weer gewoon', uiterlijk().avond, async (avond) => kleurBewaren(kiesUiterlijk({ avond }))),
+      schakelaarRij('Minder doorzichtig', uiterlijk().minderGlas, async (aan) => kleurBewaren(kiesUiterlijk({ minderGlas: aan })), 'Beter leesbaar, zonder glaseffect'),
+      kleurStatus,
     );
+    const bewaarW = async (deel: Partial<Instellingen['weergave']>) => { inst = await bewaar({ weergave: deel }); };
+    const beweging = schakelaarRij('Animaties', inst.weergave.beweging, (aan) => bewaarW({ beweging: aan }), 'Op al je apparaten');
+    kleurStatus.before(beweging);
 
     const blokken = maak('section', 'inst-sectie');
     blokken.append(
-      maak('h3', 'lbl', 'BRIEFING EN ONDERDELEN'),
-      maak('p', 'muted klein', 'Kies waar de briefing over gaat en welke onderdelen je ziet. Wat niet gekoppeld is, slaat Atlas vanzelf over.'),
+      maak('h3', 'inst-titel', 'Briefing en onderdelen'),
+      maak('p', 'muted klein', 'Wat je uitzet, zie je nergens meer. Wat niet gekoppeld is, slaat Atlas over.'),
     );
     for (const [i, [groep, lijst]] of BLOKGROEPEN.entries()) {
       const raster = maak('div', 'inst-raster');
@@ -279,7 +298,7 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
     }
 
     const start = maak('section', 'inst-sectie');
-    start.append(maak('h3', 'lbl', 'STARTSCHERM'));
+    start.append(maak('h3', 'inst-titel', 'Startscherm'));
     for (const [soort, naam] of [['breed', 'Op de pc'], ['smal', 'Op de telefoon']] as const) {
       const rij = maak('div', 'lamp');
       const segment = maak('div', 'segment inst-keuze');
@@ -299,8 +318,8 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
 
     const data = maak('section', 'inst-sectie');
     data.append(
-      maak('h3', 'lbl', 'BELANGRIJKE DATA'),
-      maak('p', 'muted klein', 'Een deadline heeft alleen een einddatum. Vul ook "van" in voor een periode, zoals een stage.'),
+      maak('h3', 'inst-titel', 'Belangrijke data'),
+      maak('p', 'muted klein', 'Eén dag? Vul dan alleen Tot in.'),
     );
     const regels = maak('div');
     const regel = (d?: Datum) => {
@@ -318,16 +337,19 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
       const tot = maak('input', 'inst-veld');
       tot.type = 'date';
       tot.value = d?.datum ?? '';
-      tot.setAttribute('aria-label', 'Datum of t/m');
+      tot.setAttribute('aria-label', 'Tot, of de dag zelf');
       const weg = knop('×', 'knop zacht');
       weg.setAttribute('aria-label', 'Regel verwijderen');
       weg.addEventListener('click', () => r.remove());
-      r.append(titel, van, tot, weg);
+      const datum = (naam: string, veld: HTMLInputElement) => {
+        const label = maak('label', 'inst-datum-deel');
+        label.append(maak('span', 'klein muted', naam), veld);
+        return label;
+      };
+      r.append(titel, weg, datum('Van', van), datum('Tot', tot));
       return r;
     };
-    const kop = maak('div', 'inst-datum inst-kop');
-    kop.append(maak('span', 'klein muted', 'Naam'), maak('span', 'klein muted', 'Van (optioneel)'), maak('span', 'klein muted', 'Datum / t/m'), maak('span'));
-    regels.append(kop, ...inst.belangrijk.map(regel));
+    regels.append(...inst.belangrijk.map(regel));
     const toevoegen = knop('Regel toevoegen', 'knop zacht');
     toevoegen.addEventListener('click', () => regels.append(regel()));
     const opslaan = knop('Opslaan');
@@ -342,7 +364,7 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
         .filter((d) => d.titel.trim() || d.datum);
       try {
         inst = await bewaar({ belangrijk: lijst as Datum[] });
-        regels.replaceChildren(kop, ...inst.belangrijk.map(regel));
+        regels.replaceChildren(...inst.belangrijk.map(regel));
         melding.textContent = 'Opgeslagen.';
       } catch (fout) {
         melding.textContent = (fout as Error).message;
@@ -355,8 +377,8 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
     // Vertrekhulp: een vaste reistijd, en per plek een eigen tijd. De plek wordt herkend in de titel of de locatie.
     const vertrek = maak('section', 'inst-sectie');
     vertrek.append(
-      maak('h3', 'lbl', 'VERTREKHULP'),
-      maak('p', 'muted klein', 'Atlas rekent terug vanaf je volgende afspraak met een locatie. Zet per plek een eigen reistijd, één per regel, zoals “Xafax = 25”. Die naam mag in de titel of de locatie van de afspraak staan.'),
+      maak('h3', 'inst-titel', 'Vertrekhulp'),
+      maak('p', 'muted klein', 'Zegt wanneer je weg moet voor een afspraak met een locatie. Zet per regel een plek met de reistijd in minuten.'),
     );
     const reistijdRij = maak('div', 'lamp');
     const reistijd = maak('input', 'inst-veld getal-veld');
@@ -395,8 +417,8 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
     // Spraak en AI: drie schakelaars en wat je over jezelf vertelt. Of Whisper, Ollama en Claude er zijn, staat bij Controle.
     const assistent = maak('section', 'inst-sectie');
     assistent.append(
-      maak('h3', 'lbl', 'SPRAAK EN AI'),
-      maak('p', 'muted klein', 'Met een AI verschijnt onderin de balk Vraag Atlas; Ctrl+K werkt altijd. De AI bedient zelf niets; hij helpt zinnen begrijpen en beantwoordt vragen, over je dag en huis maar ook algemene vragen. Je kunt doorvragen.'),
+      maak('h3', 'inst-titel', 'Spraak en AI'),
+      maak('p', 'muted klein', 'Stel vragen via de balk onderin of met Ctrl+K. De AI bedient zelf niets in huis.'),
     );
     const lokaalA = { ...inst.assistent };
     const bewaarA = async (deel: Partial<Instellingen['assistent']>) => {
@@ -404,8 +426,8 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
       inst = await bewaar({ assistent: deel });
     };
     assistent.append(
-      schakelaarRij('Vragen beantwoorden', lokaalA.vragen, (aan) => bewaarA({ vragen: aan }), 'Zoals “wat staat er vandaag nog?” of “hoe lang kook ik een ei?”; met OLLAMA_URL of ANTHROPIC_API_KEY'),
-      schakelaarRij('Claude via internet', lokaalA.cloud, (aan) => bewaarA({ cloud: aan }), 'Slimmer en zoekt actuele dingen op; agenda, mailonderwerpen en huis gaan dan mee naar Anthropic. Uit = alleen lokale AI'),
+      schakelaarRij('Vragen beantwoorden', lokaalA.vragen, (aan) => bewaarA({ vragen: aan }), 'Over je dag, je huis en algemene dingen'),
+      schakelaarRij('Claude via internet', lokaalA.cloud, (aan) => bewaarA({ cloud: aan }), 'Slimmer en actueel. Je agenda, mailonderwerpen en huis gaan dan mee naar Anthropic'),
       schakelaarRij('Antwoorden hardop', lokaalA.hardop, (aan) => bewaarA({ hardop: aan }), 'Alleen als je iets zei, niet als je typte'),
     );
     // Over mij: een paar regels die de AI bij elke vraag meekrijgt. Blijft op de server.
@@ -426,13 +448,14 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
         overMijMelding.textContent = (fout as Error).message;
       }
     });
-    assistent.append(maak('p', 'muted klein', 'Over mij: wat de AI over je mag weten, zodat antwoorden beter passen.'), overMij, overMijOpslaan, overMijMelding);
+    assistent.append(maak('p', 'inst-label', 'Wat de AI over je mag weten'), overMij, overMijOpslaan, overMijMelding);
 
     return {
-      scherm: [profiel, rust, start, blokken, assistent],
+      scherm: [rust, start, profiel],
+      onderdelen: [blokken],
+      assistent: [assistent],
       data: [data, vertrek],
       meldingen: [await tekenMeldingen(inst, (nieuw) => (inst = nieuw)), await tekenWeg(inst, (nieuw) => (inst = nieuw))],
-      knoppen: [await tekenSnelkoppelingen(inst)],
     };
   }
 
@@ -440,8 +463,8 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
   async function tekenWeg(inst: Instellingen, zet: (inst: Instellingen) => void) {
     const sectie = maak('section', 'inst-sectie');
     sectie.append(
-      maak('h3', 'lbl', 'THUIS EN WEG'),
-      maak('p', 'muted klein', 'Atlas weet of je thuis bent via de personen in Home Assistant (de app op je telefoon). De meldingen gaan naar de telefoon die hierboven gekozen is.'),
+      maak('h3', 'inst-titel', 'Thuis en weg'),
+      maak('p', 'muted klein', 'Werkt via de Home Assistant-app op je telefoon.'),
     );
     const status = maak('p', 'klein muted');
     try {
@@ -459,26 +482,16 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
     };
     sectie.append(
       status,
-      schakelaarRij('Thuis en weg', lokaal.aan, (aan) => bewaarW({ aan }), 'Hoofdschakelaar voor de twee hieronder'),
+      schakelaarRij('Thuis en weg', lokaal.aan, (aan) => bewaarW({ aan }), 'Nodig voor de twee hieronder'),
       schakelaarRij('“Alles uit?” als je weggaat', lokaal.allesUit, (aan) => bewaarW({ allesUit: aan }), 'Eén melding met een knop, alleen als er nog lampen branden'),
       schakelaarRij('Camera’s alleen als je weg bent', lokaal.alleenWeg, (aan) => bewaarW({ alleenWeg: aan }), 'Op de telefoon; de pc meldt altijd'),
     );
     return sectie;
   }
 
-  /** De tegels op Vandaag kies en schik je op Vandaag zelf, per profiel. */
-  async function tekenSnelkoppelingen(_inst: Instellingen) {
-    const sectie = maak('section', 'inst-sectie');
-    sectie.append(
-      maak('h3', 'lbl', 'TEGELS OP VANDAAG'),
-      maak('p', 'muted klein', 'Kies je tegels op Vandaag met + Tegels en schik ze met Bewerk. Elk profiel heeft een eigen indeling. Vastzetten kan ook in de details van een tegel of met de ster bij Huis › Apparaten.'),
-    );
-    return sectie;
-  }
-
   async function tekenMeldingen(inst: Instellingen, zet: (inst: Instellingen) => void) {
     const sectie = maak('section', 'inst-sectie');
-    sectie.append(maak('h3', 'lbl', 'MELDINGEN'));
+    sectie.append(maak('h3', 'inst-titel', 'Meldingen'));
     let opties: Opties;
     try {
       opties = await (await fetch('/api/meldingen/opties')).json();
@@ -501,20 +514,20 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
     };
 
     if (!opties.frigate.ingesteld)
-      sectie.append(maak('p', 'muted klein', 'Atlas zoekt Frigate op poort 5000 van je server, maar heeft hem nog niet gevonden. Staat Frigate op een ander adres, vul dan FRIGATE_URL in bij de app Atlas in ZimaOS.'));
+      sectie.append(maak('p', 'muted klein', 'Frigate is niet gevonden. Staat hij niet op poort 5000 van je server, vul dan FRIGATE_URL in bij Atlas in ZimaOS.'));
     else if (!opties.frigate.bereikbaar) sectie.append(maak('p', 'klein warm', 'Frigate reageert niet. Klopt FRIGATE_URL, en staat poort 5000 open?'));
 
     sectie.append(
-      schakelaarRij('Pop-ups in Atlas', m().popup, (aan) => bewaarM({ popup: aan }), 'Maximaal één tegelijk; de tijdlijn blijft beschikbaar als dit uit staat'),
-      schakelaarRij('Zwevende melding op de pc', m().pc, (aan) => bewaarM({ pc: aan }), 'Kaart met camerabeeld rechtsonder over je scherm, via de Windows-app, ook als Atlas dicht is'),
+      schakelaarRij('Pop-ups in Atlas', m().popup, (aan) => bewaarM({ popup: aan }), 'Als je Atlas open hebt'),
+      schakelaarRij('Zwevende melding op de pc', m().pc, (aan) => bewaarM({ pc: aan }), 'Met camerabeeld over je scherm, ook als Atlas dicht is'),
       schakelaarRij('Op de telefoon', m().telefoon, (aan) => bewaarM({ telefoon: aan })),
-      periodeRij('Stille uren', 'Geen meldingen; wat er was staat ’s ochtends in Vandaag gezien', m().stil, (p) => bewaarM({ stil: p })),
+      periodeRij('Stille uren', 'Wat er was, zie je later bij Vandaag gezien', m().stil, (p) => bewaarM({ stil: p })),
     );
 
     const pauze = maak('div', 'melding-pauze');
     const pauzeStatus = maak('p', 'muted klein');
     pauzeStatus.setAttribute('role', 'status');
-    const tekenPauze = () => { pauzeStatus.textContent = m().pauzeTot > Date.now() ? `Gepauzeerd tot ${new Date(m().pauzeTot).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}. Gebeurtenissen blijven in Vandaag gezien staan.` : 'Meldingen niet gepauzeerd. Je kanaalkeuzes en stille uren blijven gelden.'; };
+    const tekenPauze = () => { pauzeStatus.textContent = m().pauzeTot > Date.now() ? `Gepauzeerd tot ${new Date(m().pauzeTot).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}.` : 'Even geen meldingen?'; };
     for (const [naam, minuten] of [['Pauzeer 1 uur', 60], ['Pauzeer 8 uur', 480], ['Hervatten', 0]] as const) {
       const k = knop(naam, 'knop zacht');
       k.addEventListener('click', async () => {
@@ -643,7 +656,7 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
       }
       test.disabled = false;
     });
-    sectie.append(maak('p', 'muted klein', 'Een testmelding omzeilt je pauze en stille uren, maar respecteert je kanaalkeuzes.'), test, melding);
+    sectie.append(maak('p', 'muted klein', 'Een testmelding komt ook door tijdens een pauze of stille uren.'), test, melding);
     return sectie;
   }
 
@@ -652,7 +665,7 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
     const app = window.atlasApp;
     if (!app) return [];
     const sectie = maak('section', 'inst-sectie');
-    const tekst = maak('p', 'muted klein', 'Haal de nieuwste versie op zonder zelf een installer te downloaden.');
+    const tekst = maak('p', 'muted klein', 'Atlas sluit even en opent vanzelf weer.');
     tekst.setAttribute('role', 'status');
     const actie = knop('Zoeken naar update', 'knop zacht');
     let gevonden: string | null = null;
@@ -675,7 +688,7 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
       actie.textContent = gevonden ? 'Nu bijwerken' : 'Zoeken naar update';
       actie.disabled = false;
     });
-    sectie.append(maak('h3', 'lbl', 'WINDOWS-APP BIJWERKEN'), tekst, actie);
+    sectie.append(maak('h3', 'inst-titel', 'Windows-app'), tekst, actie);
     return [sectie];
   }
 
@@ -685,10 +698,9 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
     const sectie = maak('section', 'inst-sectie');
     const adres = maak('code', 'inst-code', location.origin);
     sectie.append(
-      maak('h3', 'lbl', 'SERVERADRES'),
-      maak('p', 'muted klein', 'Dit scherm komt van:'),
+      maak('h3', 'inst-titel', 'Serveradres'),
       adres,
-      maak('p', 'muted klein', 'Andere server in de Windows-app: klik met rechts op het Atlas-icoon rechtsonder in de taakbalk (eventueel eerst op het pijltje ^) en kies Server-adres wijzigen. Vul het adres in, bijvoorbeeld http://zimaos:8790 (de Tailscale-naam van je server) of het IP-adres met :8790, en klik op Verbinden. Is de server niet bereikbaar, dan vraagt de app vanzelf om een adres.'),
+      maak('p', 'muted klein', 'Wijzigen kan in de Windows-app: klik met rechts op het Atlas-icoon naast de klok en kies Server-adres wijzigen.'),
     );
     return sectie;
   }
@@ -697,7 +709,7 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
     const sectie = maak('section', 'inst-sectie');
     const kop = maak('div', 'kop');
     const opnieuw = knop('Opnieuw kijken', 'knop zacht');
-    kop.append(maak('h3', 'lbl', 'WAT ATLAS VINDT'), opnieuw);
+    kop.append(maak('h3', 'inst-titel', 'Wat Atlas vindt'), opnieuw);
     const lijst = maak('ul', 'status-lijst');
     sectie.append(kop, lijst);
     const vul = async () => {
@@ -729,7 +741,7 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
 
   async function tekenVersie() {
     const sectie = maak('section', 'inst-sectie');
-    sectie.append(maak('h3', 'lbl', 'ATLAS BIJWERKEN'));
+    sectie.append(maak('h3', 'inst-titel', 'Server'));
     let v: { huidig: string; nieuwste: string | null; nieuw: boolean; automatisch?: { status: string; checkedAt?: string; updatedAt?: string; message?: string } | null };
     try {
       v = await (await fetch('/api/versie')).json();
@@ -737,51 +749,54 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
       return sectie;
     }
     sectie.dataset.nieuw = String(v.nieuw);
-    sectie.append(
-      maak(
-        'p',
-        v.nieuw ? 'klein warm' : 'muted klein',
-        v.nieuw ? `Er staat een nieuwe versie klaar (${v.nieuwste}). Je hebt nu ${v.huidig}.` : `Je hebt de nieuwste versie (${v.huidig}).`,
-      ),
-    );
+    sectie.append(maak('p', 'muted klein', v.nieuw ? 'Er staat een nieuwe versie klaar.' : 'Je hebt de nieuwste versie.'));
     if (v.automatisch) {
       const auto = v.automatisch;
-      const namen: Record<string, string> = { actueel: 'Automatische updates staan aan', ophalen: 'Nieuwe versie ophalen', bijwerken: 'Atlas wordt bijgewerkt', geslaagd: 'Laatste update geslaagd', terugzetten: 'Vorige versie herstellen', teruggezet: 'Vorige versie teruggezet', fout: 'Updatecontrole tijdelijk mislukt' };
-      sectie.append(maak('p', 'muted klein', namen[auto.status] ?? 'Automatische updates staan aan'));
-      sectie.append(maak('p', 'muted klein', 'Na samenvoegen en een geslaagde build wordt Atlas binnen enkele minuten bijgewerkt. Je hoeft geen terminal te openen.'));
-      if (auto.message) sectie.append(maak('p', 'muted klein', auto.message));
+      const namen: Record<string, string> = { ophalen: 'De nieuwe versie wordt opgehaald.', bijwerken: 'De server wordt nu bijgewerkt.', terugzetten: 'De vorige versie wordt teruggezet.', teruggezet: 'Bijwerken lukte niet. De vorige versie draait weer.', fout: 'Zoeken naar updates lukte net niet. Atlas probeert het zo opnieuw.' };
+      const stand = namen[auto.status] ?? (v.nieuw ? 'Je server werkt zichzelf binnen enkele minuten bij.' : '');
+      if (stand) sectie.append(maak('p', 'muted klein', stand));
       const tijd = auto.updatedAt ?? auto.checkedAt;
-      if (tijd && Number.isFinite(Date.parse(tijd))) sectie.append(maak('p', 'muted klein', `${auto.updatedAt ? 'Laatste update' : 'Laatste controle'}: ${new Date(tijd).toLocaleString('nl-NL')}`));
-      const opnieuw = knop('Status vernieuwen', 'knop zacht');
+      if (tijd && Number.isFinite(Date.parse(tijd)))
+        sectie.append(maak('p', 'muted klein', `${auto.updatedAt ? 'Bijgewerkt' : 'Gekeken'} op ${new Date(tijd).toLocaleString('nl-NL', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}.`));
+      const opnieuw = knop('Opnieuw kijken', 'knop zacht');
       opnieuw.addEventListener('click', async () => {
         opnieuw.disabled = true;
         sectie.replaceWith(await tekenVersie());
       });
       sectie.append(opnieuw);
+      if (auto.message) {
+        const meer = maak('details', 'inst-details');
+        meer.append(maak('summary', undefined, 'Details'), maak('p', 'muted klein', auto.message));
+        sectie.append(meer);
+      }
     } else if (v.nieuw) {
-      sectie.append(maak('p', 'muted klein', 'Plak dit in de terminal van ZimaOS. Je instellingen blijven bewaard.'));
       const opdracht = maak('code', 'inst-code', BIJWERKEN);
-      const kopieer = knop('Kopiëren', 'knop zacht');
+      const kopieer = knop('Opdracht kopiëren', 'knop zacht');
       kopieer.addEventListener('click', async () => {
         try {
           await navigator.clipboard.writeText(BIJWERKEN);
           kopieer.textContent = 'Gekopieerd';
         } catch {
+          meer.open = true;
           getSelection()?.selectAllChildren(opdracht);
         }
       });
-      sectie.append(opdracht, kopieer);
+      const meer = maak('details', 'inst-details');
+      meer.append(maak('summary', undefined, 'Opdracht bekijken'), opdracht);
+      sectie.append(maak('p', 'muted klein', 'Kopieer de opdracht en plak hem in de terminal van ZimaOS.'), kopieer, meer);
     }
     return sectie;
   }
 
   // Tabbladen in plaats van één lange lijst. Het laatst gekozen tabblad blijft open bij de volgende keer.
   const TABS = [
-    ['scherm', 'Weergave'],
-    ['data', 'Data'],
-    ['meldingen', 'Meldingen'],
-    ['knoppen', 'Tegels'],
-    ['koppelingen', 'Koppelingen'],
+    ['scherm', 'Algemeen', '<circle cx="12" cy="12" r="3.2"/><path d="M12 3v2.6M12 18.4V21M3 12h2.6M18.4 12H21M5.6 5.6l1.9 1.9M16.5 16.5l1.9 1.9M5.6 18.4l1.9-1.9M16.5 7.5l1.9-1.9"/>'],
+    ['onderdelen', 'Onderdelen', '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>'],
+    ['data', 'Agenda en mail', '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/>'],
+    ['meldingen', 'Meldingen', '<path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10z"/><path d="M10 20h4"/>'],
+    ['assistent', 'Spraak en AI', '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'],
+    ['koppelingen', 'Koppelingen', '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1"/>'],
+    ['updates', 'Updates', '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M4.5 19.5h15"/>'],
   ] as const;
   type Tab = (typeof TABS)[number][0];
   let tab: Tab = 'scherm';
@@ -789,18 +804,24 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
     const bewaard = localStorage.getItem('atlas-inst-tab');
     if (TABS.some(([id]) => id === bewaard)) tab = bewaard as Tab;
   } catch {
-    // Geen opslag in de browser, dan begint het bij Scherm.
+    // Geen opslag in de browser, dan begint het bij Algemeen.
   }
 
-  async function teken() {
+  async function teken(direct: boolean) {
     const google = maak('div');
+    if (!inhoud.childElementCount) inhoud.append(maak('div', 'laden'), maak('div', 'laden kort'));
     const [delen, versie] = await Promise.all([tekenAlgemeen(), tekenVersie()]);
     if (!delen) {
       inhoud.replaceChildren(maak('p', 'muted', 'De server is niet bereikbaar.'));
       return;
     }
     const nieuw = versie.dataset.nieuw === 'true';
-    const panelen: Record<Tab, HTMLElement[]> = { ...delen, koppelingen: [...tekenApp(), await tekenStatus(), google, tekenServer(), ...(nieuw ? [] : [versie])] };
+    const panelen: Record<Tab, HTMLElement[]> = {
+      ...delen,
+      data: [google, ...delen.data],
+      koppelingen: [await tekenStatus(), tekenServer()],
+      updates: [...tekenApp(), versie],
+    };
     const balk = maak('div', 'inst-tabs');
     balk.setAttribute('role', 'tablist');
     balk.setAttribute('aria-label', 'Onderdelen van de instellingen');
@@ -813,8 +834,14 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
       indeling.classList.remove('inst-detail');
       knoppen.find((k) => k.getAttribute('aria-selected') === 'true')?.focus();
     });
-    const knoppen = TABS.map(([id, naam]) => {
-      const k = knop(naam, 'inst-tab');
+    const knoppen = TABS.map(([id, naam, icoon]) => {
+      const k = knop('', 'inst-tab');
+      k.innerHTML = `<svg aria-hidden="true" viewBox="0 0 24 24">${icoon}</svg>`;
+      k.append(maak('span', undefined, naam));
+      if (id === 'updates' && nieuw) {
+        k.classList.add('inst-nieuw');
+        k.setAttribute('aria-label', 'Updates, nieuwe versie beschikbaar');
+      }
       k.setAttribute('role', 'tab');
       k.id = `inst-tab-${id}`;
       k.addEventListener('click', () => {
@@ -849,17 +876,17 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
       vak.scrollTop = 0;
     }
     balk.append(...knoppen);
-    // Staat er een nieuwe versie klaar, dan staat die bovenaan, los van de tabbladen.
     indeling.append(balk, terug, vak);
-    if (tab !== 'scherm') indeling.classList.add('inst-detail');
-    inhoud.replaceChildren(...(nieuw ? [versie] : []), indeling);
+    // Op de telefoon begin je bij de lijst, behalve als een knop naar één onderdeel verwijst.
+    if (direct) indeling.classList.add('inst-detail');
+    inhoud.replaceChildren(indeling);
     kies(tab);
     await tekenGoogle(google);
   }
 
   async function tekenGoogle(plek: HTMLElement) {
     const sectie = maak('section', 'inst-sectie');
-    sectie.append(maak('h3', 'lbl', 'GOOGLE AGENDA EN GMAIL'));
+    sectie.append(maak('h3', 'inst-titel', 'Google'));
     plek.replaceChildren(sectie);
     let status: GoogleStatus;
     try {
@@ -958,9 +985,10 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
   }
 
   openen = (gekozen) => {
-    if (gekozen && TABS.some(([id]) => id === gekozen)) tab = gekozen as Tab;
+    const direct = TABS.some(([id]) => id === gekozen);
+    if (direct) tab = gekozen as Tab;
     if (!venster.open) venster.showModal();
-    void teken();
+    void teken(direct);
   };
   document.getElementById('tandwiel')!.addEventListener('click', () => openen?.());
   document.getElementById('meldingen-knop')?.addEventListener('click', () => openen?.('meldingen'));

@@ -7,6 +7,7 @@ import { maakHuisbord } from './huisbord';
 import { cameraInstelling, hoofdApparaten } from './huis-ui';
 import { maakRegels } from './regeleditor';
 import './uiterlijk';
+import './schuifbalk';
 import { vervangMetFocus } from './dom';
 import { instellingen, openInstellingen, type Instellingen } from './instellingen';
 import { lampSchuiven, schuiftNu } from './lamp';
@@ -374,7 +375,7 @@ function tekenVandaag() {
   if (staat.scherm === 'vandaag') huisbord.teken();
 }
 
-$('briefing-aanpassen').addEventListener('click', () => openInstellingen('scherm'));
+$('briefing-aanpassen').addEventListener('click', () => openInstellingen('onderdelen'));
 
 // ---------------------------------------------------------------------------------------------------------------
 // Huis
