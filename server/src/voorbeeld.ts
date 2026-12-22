@@ -1,5 +1,5 @@
 import type { Energie } from './energie.js';
-import type { Apparaat, Apparaten, CameraOptie, Huis, Lamp, Media, MediaActie } from './ha.js';
+import type { Apparaat, Apparaten, CameraOptie, Huis, Lamp, Media, MediaActie, TvApp, TvToets } from './ha.js';
 
 // Voorbeeldgegevens. Agenda en mail blijven voorbeeld tot de Google-koppeling er is;
 // het huis gebruikt dit alleen als er geen Home Assistant is ingesteld.
@@ -85,6 +85,28 @@ export class VoorbeeldHuis {
     },
   ];
 
+  async tvRemotes() {
+    return [{id:'remote.tv_woonkamer',naam:'Tv woonkamer',bereikbaar:true}];
+  }
+
+  async tvOpenApp(_id:string,app:TvApp) {
+    const namen:Record<TvApp,string>={jellyfin:'Jellyfin',vuur:'Vuur',haard:'Open Haard',netflix:'Netflix',prime:'Prime Video',youtube:'YouTube',disney:'Disney+'};
+    const m=this.mediaLijst[0].media;
+    m.bron=m.app=namen[app];
+    m.titel=app==='vuur'?'Haardvuur':null;
+    m.onder='Voorbeeld';
+    m.staat=app==='vuur'?'speelt':'aan';
+  }
+
+  async tvToets(_id:string,toets:TvToets) {
+    const tv=this.mediaLijst[0];
+    const acties:Partial<Record<TvToets,MediaActie>>={POWER:tv.media.staat==='uit'?'aan':'uit',
+      MEDIA_PLAY_PAUSE:'speel',VOLUME_UP:'harder',VOLUME_DOWN:'zachter',VOLUME_MUTE:'stil'};
+    const actie=acties[toets];
+    if(actie)await this.mediaBedien(tv.id,actie,!tv.media.stil);
+    else tv.media.onder='Voorbeeld · '+toets;
+  }
+
   async huis() {
     return this.staat;
   }
@@ -152,11 +174,22 @@ export class VoorbeeldHuis {
     if (opdracht.kelvin != null && gevonden.kleurtemp) gevonden.kleurtemp.nu = opdracht.kelvin;
   }
 
-  async cameraOpties(_camera: string): Promise<CameraOptie[]> {
-    return [];
+  private opties: CameraOptie[] = [
+    { id:'switch.voordeur_autofocus', naam:'Autofocus', soort:'switch', aan:true, waarde:null, bereikbaar:true },
+    { id:'switch.voordeur_ir_lamp', naam:'IR-lamp', soort:'switch', aan:false, waarde:null, bereikbaar:true },
+  ];
+
+  async cameraOpties(camera: string): Promise<CameraOptie[]> {
+    return camera==='camera.voordeur'?this.opties:[];
   }
 
-  async cameraOptie(_optie: CameraOptie, _waarde: unknown) {}
+  async cameraOptie(optie: CameraOptie, waarde: unknown) {
+    if(typeof waarde==='boolean')optie.aan=waarde;
+  }
+
+  zetScenes(scenes: Huis['scenes']) {
+    this.staat.scenes = scenes;
+  }
 
   async scene(_entiteit: string) {}
 
@@ -169,7 +202,7 @@ export class VoorbeeldHuis {
       aan: l.aan,
       bediening: 'schakel',
       bereikbaar: true,
-      lamp: { helderheid: l.helderheid, dimbaar: l.dimbaar, kleurtemp: l.kleurtemp },
+      lamp: { rgb:true, helderheid: l.helderheid, dimbaar: l.dimbaar, kleurtemp: l.kleurtemp },
     });
     const sensor = (id: string, naam: string, tekst: string): Apparaat => ({ id, naam, soort: 'sensor', tekst, aan: null, bediening: null, bereikbaar: true });
     return {

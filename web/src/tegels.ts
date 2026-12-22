@@ -9,7 +9,7 @@ export type TegelApparaat = {
   aan: boolean | null;
   bediening: 'schakel' | 'start' | null;
   bereikbaar: boolean;
-  lamp?: { helderheid: number | null; dimbaar: boolean; kleurtemp: { min: number; max: number; nu: number | null } | null } | null;
+  lamp?: { rgb?:boolean; helderheid: number | null; dimbaar: boolean; kleurtemp: { min: number; max: number; nu: number | null } | null } | null;
 };
 
 export type TegelOpties = {

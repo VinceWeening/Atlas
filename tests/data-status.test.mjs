@@ -33,7 +33,9 @@ async function start(scenario, t) {
         return Response.json([]);
       }
       if (address === 'http://ha.test/api/services/remote/turn_on') {
-        assert.deepEqual(JSON.parse(init.body), { entity_id: 'remote.living_room', activity: 'netflix://' });
+        const {entity_id,activity}=JSON.parse(init.body);
+        assert.equal(entity_id,'remote.living_room');
+        assert.ok(['netflix://','org.jellyfin.androidtv','nl.vince.openhaard','https://www.youtube.com/watch?v=dahrdpbZAaM'].includes(activity));
         return Response.json([]);
       }
       if (address === 'http://ha.test/api/services/media_player/select_source') {
@@ -96,7 +98,7 @@ test('tv-toetsen gaan alleen naar gekoppelde tv’s en vertalen vaste knoppen pe
   assert.equal((await api('/api/tv-remotes')).length, 3);
   assert.deepEqual(await api('/api/tv-remotes/remote.living_room', { toets: 'DPAD_CENTER' }), { ok: true });
   assert.deepEqual(await api('/api/tv-remotes/media_player.bedroom', { toets: 'DPAD_RIGHT' }), { ok: true });
-  assert.deepEqual(await api('/api/tv-remotes/remote.living_room', { app: 'netflix' }), { ok: true });
+  for (const app of ['netflix','jellyfin','vuur','haard'])assert.deepEqual(await api('/api/tv-remotes/remote.living_room', { app }), { ok: true });
   assert.deepEqual(await api('/api/tv-remotes/media_player.bedroom', { app: 'youtube' }), { ok: true });
   await api('/api/tv-remotes/remote.living_room', { app: 'https://example.test/' }, 400);
   await api('/api/tv-remotes/remote.living_room', { app: 'netflix', toets: 'HOME' }, 400);

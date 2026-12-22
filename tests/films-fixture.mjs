@@ -18,16 +18,22 @@ globalThis.fetch = async (url, init = {}) => {
     assert.equal(kop.authorization, 'MediaBrowser Token="test-only-jellyfin"', 'de Jellyfin-sleutel komt niet in de Authorization-kop');
     assert.equal(kop['x-emby-token'], undefined, 'de oude X-Emby-Token-kop hoort er niet meer bij');
     if (pad === '/Sessions') return Response.json(scenario.sessies);
+    if (pad === '/UserItems/Resume') {
+      assert.equal(q.get('mediaTypes'),'Video');
+      assert.ok(scenario.sessies.some(s=>s.UserId===q.get('userId')));
+      return Response.json({Items:[{Id:DUNE,Name:'Dune',Type:'Movie',UserData:{PlayedPercentage:38}}]});
+    }
     if (pad === '/Items' && q.get('searchTerm')) {
       assert.equal(q.get('includeItemTypes'), 'Movie,Series');
       return Response.json({
         Items: [{ Id: DUNE, Name: 'Dune', Type: 'Movie', ProductionYear: 2021, ProviderIds: { Tmdb: '438631' }, ImageTags: { Primary: 'x' } }],
       });
     }
-    if (pad === '/Items' && q.get('ids') === DUNE) return Response.json({ Items: [{ Id: DUNE, Name: 'Dune', Type: 'Movie', UserData: {} }] });
+    if (pad === '/Items' && q.get('ids') === DUNE) return Response.json({ Items: [{ Id: DUNE, Name: 'Dune', Type: 'Movie', UserData: scenario.hervat ? { PlaybackPositionTicks: 47000000 } : {} }] });
     if (pad === `/Sessions/${TV}/Playing` && methode === 'POST') {
       assert.equal(q.get('playCommand'), 'PlayNow');
       assert.equal(q.get('itemIds'), DUNE);
+      if(scenario.hervat)assert.equal(q.get('startPositionTicks'),'47000000');
       return new Response(null, { status: 204 });
     }
     throw new Error(`Onverwacht Jellyfin-verzoek: ${methode} ${pad}`);

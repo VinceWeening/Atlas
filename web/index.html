@@ -86,11 +86,15 @@
       <div class="g-scherm-kop">
         <h1 class="g-titel" id="huis-titel">Huis</h1>
         <div class="g-segment g-mat" role="group" aria-label="Weergave van het huis">
-          <button type="button" data-huis="ruimtes" aria-pressed="true">Ruimtes</button>
-          <button type="button" data-huis="apparaten" aria-pressed="false">Alle apparaten</button>
+          <button type="button" data-huis="bord" aria-pressed="true">Mijn huis</button>
+          <button type="button" data-huis="ruimtes" aria-pressed="false">Ruimtes</button>
+          <button type="button" data-huis="apparaten" aria-pressed="false">Apparaten</button>
+          <button type="button" data-huis="regels" aria-pressed="false">Regels</button>
         </div>
       </div>
-      <div id="huis-ruimtes">
+      <div id="huis-bord" class="hb"></div>
+      <div id="huis-regels" class="hb" hidden></div>
+      <div id="huis-ruimtes" hidden>
         <div class="g-samenvatting">
           <p id="lampen-aan" aria-live="polite"></p>
           <button type="button" class="g-pil g-mat" id="alles-uit" hidden>

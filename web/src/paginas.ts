@@ -1,4 +1,5 @@
 // De schermen Apparaten (alles uit Home Assistant per ruimte) en Camera's (alle camera's tegelijk).
+import { cameraInstelling } from './huis-ui';
 import { lampSchuiven, schuiftNu, type LampDelen } from './lamp';
 import { meldFout, post } from './melding';
 import { maakCamerabeeld } from './camerabeeld';
@@ -236,6 +237,7 @@ export function maakApparaten(opVerandering: () => void, lijsten: Lijsten) {
   }
 
   function past(a: Apparaat, ruimte: string) {
+    if(cameraInstelling(a))return false;
     const soorten = FILTERS.find(([id]) => id === staat.filter)?.[2];
     if (soorten && !soorten.includes(a.soort)) return false;
     return !staat.zoek || `${a.naam} ${ruimte} ${a.id}`.toLowerCase().includes(staat.zoek);
@@ -641,5 +643,5 @@ export function maakCameras() {
   groot.addEventListener('click', (e) => e.target === groot && groot.close());
   groot.addEventListener('close', () => (open = null));
 
-  return { zet, ververs, laadOpnames };
+  return { zet, ververs, laadOpnames, openGroot };
 }

@@ -1,3 +1,4 @@
+import { huisBeheer } from './huisbeheer.js';
 import { garminUit } from './garmin.js';
 import { existsSync } from 'node:fs';
 import { Readable } from 'node:stream';
@@ -61,6 +62,8 @@ function metEigenNamen<T>(data: T): T {
 
 // Alleen gewone entiteitnamen van het juiste soort komen door naar Home Assistant.
 const entiteit = (soort: string, waarde: string) => (new RegExp(`^${soort}\\.[a-z0-9_]+$`).test(waarde) ? waarde : null);
+
+huisBeheer(app, huis);
 
 const meldingen = Meldingen.uitOmgeving(huis, app.log);
 
@@ -242,6 +245,18 @@ app.get<{ Params: { bron: string; id: string } }>('/api/films/poster/:bron/:id',
   }
 });
 
+app.get('/api/huis/verder',async (_request,reply)=>{
+  try{return reply.header('cache-control','no-store').send(await films.hervatten());}
+  catch(fout){return filmFout(reply,fout,'Kan Jellyfin niet bereiken.');}
+});
+app.post<{Body:{sessie?:string;id?:string}}>('/api/huis/verder',{bodyLimit:1024},async(request,reply)=>{
+  const {sessie,id}=request.body??{};
+  if(typeof sessie!=='string'||(!/^[a-f0-9-]{8,40}$/i.test(sessie)&&!(filmsProef&&sessie==='voorbeeld'))||!speelVerzoek({id}))
+    return reply.code(400).send({fout:'Kies een actieve Jellyfin-tv en titel.'});
+  try{return await films.speel(id!,sessie);}
+  catch(fout){return filmFout(reply,fout,'Kan deze titel niet hervatten.');}
+});
+
 app.post('/api/films/speel', { bodyLimit: 1024 }, async (request, reply) => {
   const verzoek = speelVerzoek(request.body);
   if (!verzoek) return reply.code(400).send({ fout: 'Ongeldige titel' });
@@ -280,7 +295,6 @@ app.post<{ Params: { id: string }; Body: { aan?: unknown } }>('/api/apparaat/:id
 });
 
 app.get('/api/tv-remotes', async (_request, reply) => {
-  if (!(huis instanceof HomeAssistant)) return [];
   try {
     return metEigenNamen(await huis.tvRemotes());
   } catch (fout) {
@@ -295,7 +309,6 @@ app.post<{ Params: { id: string }; Body: { toets?: unknown; app?: unknown } }>('
   const knop = tvApp === undefined && TV_TOETSEN.includes(toets as TvToets);
   const appGeldig = toets === undefined && typeof tvApp === 'string' && Object.hasOwn(TV_APPS, tvApp);
   if (!id || (!knop && !appGeldig)) return reply.code(400).send({ fout: 'Onbekende afstandsbediening of opdracht' });
-  if (!(huis instanceof HomeAssistant)) return reply.code(404).send({ fout: 'Geen tv-afstandsbediening' });
   const afstandsbediening = (await huis.tvRemotes()).find((tv) => tv.id === id);
   if (!afstandsbediening?.bereikbaar) return reply.code(404).send({ fout: 'Tv-afstandsbediening niet bereikbaar' });
   if (knop) await huis.tvToets(id, toets as TvToets);
@@ -671,7 +684,7 @@ if (existsSync(webDir)) {
   app.log.warn(`Geen webbestanden gevonden in ${webDir}. Draai eerst "npm run build".`);
 }
 
-await app.listen({ host: '0.0.0.0', port });
+await app.listen({ host: process.env.ATLAS_LOCAL === '1' ? '127.0.0.1' : '0.0.0.0', port });
 
 // Spraak en AI: ontbreekt een model nog, dan haalt Atlas het zelf op. Op de achtergrond, en elk uur opnieuw kijken.
 const modellen = () => {

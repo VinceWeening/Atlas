@@ -17,7 +17,7 @@ const TOETSEN = {
   POWER: ['Tv aan of uit', 'Aan / uit'],
 } as const;
 type Toets = keyof typeof TOETSEN;
-const APPS = { youtube: 'YouTube', netflix: 'Netflix', prime: 'Prime Video', disney: 'Disney+' } as const;
+export const APPS = { jellyfin:'Jellyfin', vuur:'Vuur', haard:'Open Haard', youtube: 'YouTube', netflix: 'Netflix', prime: 'Prime Video', disney: 'Disney+' } as const;
 const PICTOGRAMMEN: Partial<Record<Toets, string>> = {
   HOME: '<path d="m3 10 9-7 9 7M5 9v11h14V9m-9 11v-6h4v6"/>',
   BACK: '<path d="m9 6-5 5 5 5M4 11h10a5 5 0 0 1 5 5v2"/>',
@@ -191,7 +191,7 @@ export function maakTvBediening() {
     }
   }
 
-  document.getElementById('tv-open')!.addEventListener('click', async () => {
+  async function openTv(voorkeur?:string) {
     const nu = ++sessie;
     bediening.replaceChildren();
     keuze.replaceChildren();
@@ -213,14 +213,19 @@ export function maakTvBediening() {
       return;
     }
     for (const tv of zichtbaar) keuze.add(new Option(tv.bereikbaar ? tv.label : `${tv.label} · offline`, tv.id));
-    keuze.value = zichtbaar.some(({ id }) => id === laatst) ? laatst : (zichtbaar.find((tv) => tv.bereikbaar) ?? zichtbaar[0]).id;
+    if(voorkeur && !zichtbaar.some(tv=>tv.id===voorkeur)){
+      status.textContent='Deze tv is niet meer beschikbaar.';
+      return;
+    }
+    keuze.value = voorkeur ?? (zichtbaar.some(({ id }) => id === laatst) ? laatst : (zichtbaar.find((tv) => tv.bereikbaar) ?? zichtbaar[0]).id);
     keuze.disabled = false;
     status.textContent = '';
     teken();
     if (matchMedia('(pointer: fine)').matches && document.activeElement?.id === 'tv-sluit') {
       bediening.querySelector<HTMLButtonElement>('[data-toets="DPAD_CENTER"]')?.focus();
     }
-  });
+  }
+  document.getElementById('tv-open')!.addEventListener('click',()=>void openTv());
   keuze.addEventListener('change', () => {
     sessie++;
     rij = [];
@@ -239,4 +244,5 @@ export function maakTvBediening() {
   });
   document.getElementById('tv-sluit')!.addEventListener('click', () => venster.close());
   venster.addEventListener('close', () => { sessie++; rij = []; });
+  return openTv;
 }

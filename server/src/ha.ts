@@ -11,6 +11,7 @@ export type Lamp = {
   helderheid: number | null;
   /** Of de lamp te dimmen is; dan toont Atlas een schuifje. */
   dimbaar: boolean;
+  rgb?: boolean;
   /** Kleurtemperatuur in kelvin, als de lamp warm en koel wit kan. */
   kleurtemp: { min: number; max: number; nu: number | null } | null;
   bereikbaar: boolean;
@@ -45,7 +46,7 @@ export type Apparaat = {
   bediening: 'schakel' | 'start' | null;
   bereikbaar: boolean;
   /** Bij lampen: helderheid en kleurtemperatuur. */
-  lamp?: Pick<Lamp, 'helderheid' | 'dimbaar' | 'kleurtemp'>;
+  lamp?: Pick<Lamp, 'helderheid' | 'dimbaar' | 'kleurtemp' | 'rgb'>;
   /** Bij tv's en speakers: wat er speelt en wat je kunt bedienen. */
   media?: MediaDelen;
 };
@@ -72,6 +73,9 @@ export type MediaActie = (typeof MEDIA_ACTIES)[number];
 export const TV_TOETSEN = ['HOME', 'BACK', 'DPAD_UP', 'DPAD_DOWN', 'DPAD_LEFT', 'DPAD_RIGHT', 'DPAD_CENTER', 'VOLUME_UP', 'VOLUME_DOWN', 'VOLUME_MUTE', 'MEDIA_PLAY_PAUSE', 'POWER'] as const;
 export type TvToets = (typeof TV_TOETSEN)[number];
 export const TV_APPS = {
+  jellyfin: ['org.jellyfin.androidtv', 'org.jellyfin.androidtv'],
+  haard: ['nl.vince.openhaard', 'nl.vince.openhaard'],
+  vuur: ['https://www.youtube.com/watch?v=dahrdpbZAaM', 'nl.vince.openhaard'],
   youtube: ['https://www.youtube.com', 'com.google.android.youtube.tv'],
   netflix: ['netflix://', 'com.netflix.ninja'],
   prime: ['https://app.primevideo.com', 'com.amazon.amazonvideo.livingroom'],
@@ -188,7 +192,7 @@ const staatNamen: Record<string, string> = {
 };
 
 /** Helderheid en kleurtemperatuur van een lamp, voor zover de lamp dat kan. */
-function lampDelen(t: Toestand): Pick<Lamp, 'helderheid' | 'dimbaar' | 'kleurtemp'> {
+function lampDelen(t: Toestand): Pick<Lamp, 'helderheid' | 'dimbaar' | 'kleurtemp' | 'rgb'> {
   const a = t.attributes;
   const standen = Array.isArray(a.supported_color_modes) ? (a.supported_color_modes as string[]) : [];
   const dimbaar = standen.some((s) => s !== 'onoff') || typeof a.brightness === 'number';
@@ -198,6 +202,7 @@ function lampDelen(t: Toestand): Pick<Lamp, 'helderheid' | 'dimbaar' | 'kleurtem
   return {
     helderheid: typeof a.brightness === 'number' ? Math.round((a.brightness / 255) * 100) : null,
     dimbaar,
+    ...(standen.some(s=>['hs','rgb','rgbw','rgbww','xy'].includes(s))?{rgb:true}:{}),
     kleurtemp: warmKoel ? { min, max, nu: typeof a.color_temp_kelvin === 'number' ? a.color_temp_kelvin : null } : null,
   };
 }
@@ -318,6 +323,29 @@ export class HomeAssistant {
     });
     if (!antwoord.ok) throw new Error(`Home Assistant gaf ${antwoord.status} op ${pad}`);
     return antwoord;
+  }
+
+  async huisRegister() {
+    const lijst = await (await this.vraag('/api/states')).json() as Toestand[];
+    return lijst.map(t => ({
+      id:t.entity_id, naam:t.attributes.friendly_name ?? t.entity_id, actief:t.state==='on',
+      laatst:typeof t.attributes.last_triggered==='string'?t.attributes.last_triggered:null,
+      sleutel:typeof t.attributes.id==='string' && /^[a-zA-Z0-9_-]{1,128}$/.test(t.attributes.id)?t.attributes.id:null,
+    }));
+  }
+
+  async bewerkConfig(soort:'scene'|'automation', sleutel:string, data?:Record<string,unknown>) {
+    if(!/^[a-zA-Z0-9_-]{1,128}$/.test(sleutel)) throw new Error('Ongeldige sleutel');
+    const r=await this.vraag('/api/config/'+soort+'/config/'+sleutel,data?
+      {method:'POST',body:JSON.stringify(data),redirect:'error'}:{redirect:'error'});
+    return await r.json() as Record<string,unknown>;
+  }
+
+  async regelAan(id:string,aan:boolean) {
+    if(!/^automation\.[a-z0-9_]+$/.test(id))throw new Error('Ongeldige automatisering');
+    await this.vraag('/api/services/automation/'+(aan?'turn_on':'turn_off'),{
+      method:'POST',body:JSON.stringify({entity_id:id,...(aan?{}:{stop_actions:false})}),
+    });
   }
 
   private async haalRuimtes(): Promise<Ruimte[]> {

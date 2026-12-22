@@ -405,14 +405,41 @@ export class Films {
    * Speelt een titel uit de bibliotheek af op de tv: PlayNow naar de open Jellyfin-app, vanaf waar je was. Een serie
    * speelt de volgende aflevering. Staat Jellyfin niet open op de tv, dan een 409 met die uitleg.
    */
-  async speel(id: string): Promise<{ tv: string; titel: string; proef?: true }> {
+  /** De speler kiest altijd zelf de tv. De sessie en gebruiker blijven aan elkaar gekoppeld. */
+  async hervatten() {
+    if(this.proef) return [{tv:'Tv woonkamer',sessie:'voorbeeld',items:this.proef.filter(t=>t.jellyfin).slice(0,3)
+      .map(t=>({id:t.jellyfin!,titel:t.titel,deel:'Voorbeeld',percentage:42}))}];
+    const [jf]=await this.verbind(['jellyfin']);
+    const lijst=await this.vraag(jf,'/Sessions?activeWithinSeconds=1800');
+    if(!Array.isArray(lijst))return [];
+    const tvs=lijst.map(s=>kiesTvSessie([s])).filter(t=>t?.gebruiker).slice(0,12);
+    return Promise.all(tvs.map(async tv=>{
+      const data=await this.vraag(jf,'/UserItems/Resume?userId='+tv!.gebruiker+'&limit=8&mediaTypes=Video');
+      const items=(isObject(data)&&Array.isArray(data.Items)?data.Items:[]).flatMap(i=>{
+        if(!isObject(i)||!jellyfinId(i.Id))return [];
+        const voortgang=isObject(i.UserData)?Number(i.UserData.PlayedPercentage):0;
+        return [{id:i.Id,titel:tekst(i.SeriesName)||tekst(i.Name),deel:i.SeriesName?tekst(i.Name):'Film',
+          percentage:Number.isFinite(voortgang)?Math.round(voortgang):0}];
+      });
+      return {tv:tv!.naam,sessie:tv!.id,items};
+    }));
+  }
+
+  async speel(id: string, sessie?:string): Promise<{ tv: string; titel: string; proef?: true }> {
     if (this.proef) {
       const v = this.proef.find((t) => t.jellyfin === id);
       if (!v) throw new FilmFout(404, 'Deze titel staat niet meer in de bibliotheek');
       return { tv: 'Tv woonkamer', titel: v.soort === 'serie' ? `${v.titel} · S1:A1` : v.titel, proef: true };
     }
     const [jf] = await this.verbind(['jellyfin']);
-    const tv = kiesTvSessie(await this.vraag(jf, '/Sessions?activeWithinSeconds=1800'));
+    const lijst=await this.vraag(jf,'/Sessions?activeWithinSeconds=1800');
+    const tv = kiesTvSessie(sessie && Array.isArray(lijst) ? lijst.filter(s=>isObject(s)&&s.Id===sessie) : lijst);
+    if(sessie && (!tv?.gebruiker || tv.id!==sessie))throw new FilmFout(409,'Deze tv is niet meer actief. Open Jellyfin opnieuw.');
+    if(sessie && tv){
+      const hervat=await this.vraag(jf,'/UserItems/Resume?userId='+tv.gebruiker+'&limit=8&mediaTypes=Video');
+      if(!isObject(hervat)||!Array.isArray(hervat.Items)||!hervat.Items.some(i=>isObject(i)&&i.Id===id))
+        throw new FilmFout(409,'Deze titel staat niet meer bij Verder kijken.');
+    }
     if (!tv) throw new FilmFout(409, 'Open eerst Jellyfin op de tv');
     const item = await this.afspeelbaar(jf, id, tv.gebruiker ?? (await this.beheerder(jf)));
     const opdracht = new URLSearchParams({ playCommand: 'PlayNow', itemIds: item.id });
