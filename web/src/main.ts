@@ -23,7 +23,7 @@ import { maakTvBediening } from './tv';
 import { maakBriefing, briefingTekst } from './briefing';
 import { dimtNu, icoon, icoonVoor, maakTegel, soortVan, staatTekst, type TegelApparaat } from './tegels';
 import { metVerwachting, verwacht, type Verwachting } from './verwacht';
-import { isLed, ledRegel, maakLedpaneel } from './ledpaneel';
+import { isLed, maakLedpaneel } from './ledpaneel';
 
 // Atlas in de Glas-vormgeving: vier tabbladen (Vandaag, Huis, Camera's, Media), een briefing in gewone taal en tegels
 // zoals in een home-app. De lucht achter alles is de lucht van nu.
@@ -382,7 +382,7 @@ $('briefing-aanpassen').addEventListener('click', () => openInstellingen('scherm
 
 function tekenHuis() {
   if(staat.scherm==='huis')huisbord.haalAfstand();
-  if($('ruimtes').querySelector('.hb-tv :is(input:active, select:focus)'))return;
+  huisbord.werkTvBij();
   if (dimtNu() || schuiftNu()) return;
   const ruimtes = staat.ruimtes;
   const lampen = alleApparaten().filter((a) => a.soort === 'light');
@@ -460,14 +460,13 @@ function tekenLed() {
   sectie.hidden = !tegels.length;
   if (!tegels.length) return;
   const stand = led.stand();
-  tekst($('led-regel'), ledRegel(stand));
   const vak = $('led-tegels');
   const sleutel = JSON.stringify([stand,tegels, [...staat.bezig].filter(isLed), [...staat.gestart].filter(isLed)]);
   if (vak.dataset.sleutel === sleutel) return;
   vak.dataset.sleutel = sleutel;
   vervangMetFocus(vak, led.kaart());
 }
-$('led-open').addEventListener('click', () => led.open());
+
 
 $('alles-uit').addEventListener('click', async () => {
   const aan = alleApparaten().filter((a) => a.soort === 'light' && a.aan && a.bereikbaar);
@@ -953,6 +952,7 @@ const cameraScherm = maakCameras();
 const inventaris=()=>alleApparaten().map(a=>({...a,plek:plekVan(a.id)}));
 const editor=maakRegels($('huis-regels'),inventaris,herlaadNaBedienen);
 const huisbord=maakHuisbord($('huis-bord'),{
+  ledKaart:led.kaart, ledStand:led.stand,
   apparaten:inventaris, huis:()=>staat.huis, garmin:()=>staat.inst?.blokken.garmin===false?null:staat.garmin,
   storing:()=>staat.apparatenFout, details:a=>isLed(a.id)?led.open():openDetails(vind(a.id)??a),
   schakel:a=>schakel(vind(a.id)??a), dim:(a,n)=>dim(vind(a.id)??a,n),

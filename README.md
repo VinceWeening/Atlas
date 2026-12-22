@@ -51,7 +51,7 @@ Dimbare lampen krijgen een schuifje voor de helderheid, en lampen die warm en ko
 
 ## Ledpaneel
 
-In **Huis → Ruimtes** staat het paneel in zijn eigen kamer. Open **Bericht**, **Score** of **Live**. Je ziet een voorbeeld voordat je iets verstuurt. Bewaarde berichten zijn te bewerken en als losse tegel toe te voegen via **Vandaag → + Tegels → Ledpaneel**. Bij Score kun je de kanten omwisselen en wijzigingen herstellen. Pas bij **Op paneel** wordt de stand verzonden.
+Het ledpaneel is één gewone tegel met alleen de weergave van het paneel. Tik erop in **Huis → Ruimtes** of **Vandaag** voor **Bericht**, **Score** en **Live**. Je ziet een voorbeeld voordat je iets verstuurt. Bewaarde berichten zijn te bewerken en als losse tegel toe te voegen via **Vandaag → + Tegels → Ledpaneel**. Bij Score kun je de kanten omwisselen en wijzigingen herstellen. Pas bij **Op paneel** wordt de stand verzonden.
 
 Via Home Assistant werkt aan/uit met de schakelaar. Met het tekstveld kun je berichten en een score als tekst tonen. Voor de grafische score, kleur, loopsnelheid, darts en voetbal gebruikt Atlas LED Studio.
 
@@ -73,7 +73,7 @@ Is LED Studio even weg, dan gaan aan/uit en tekst vanzelf via Home Assistant. Ta
 
 ## Televisies
 
-In **Huis → Ruimtes** en op **Vandaag** toont de tv-kaart beschikbare ingangen, volume en afspeelknoppen. Met een Android TV-koppeling komen daar een afstandsbediening en snelkoppelingen bij. Veeg over de richtingstoetsen of gebruik de pijlen. Via **Vandaag → Bewerk** pas je de snelkoppelingen van een vastgezette tv per profiel aan.
+In **Huis → Ruimtes** en op **Vandaag** toont één tegel per tv de naam en huidige status. Tik erop voor een apart venster met beschikbare ingangen, volume en afspeelknoppen. Sluit het venster met het kruisje of Escape. Met een Android TV-koppeling komen daar een afstandsbediening en snelkoppelingen bij. Veeg over de richtingstoetsen of gebruik de pijlen. Via **Vandaag → Bewerk** pas je de snelkoppelingen van een vastgezette tv per profiel aan.
 
 **Vuur** opent een haardvideo via de Android TV Remote-koppeling. **Open Haard** vraagt de losse app. **Verder kijken** gebruikt een actieve Jellyfin-speler op de tv. Kies die speler voordat je een titel hervat. Profielen kiezen de tegelindeling en delen de toegang tot de woning.
 

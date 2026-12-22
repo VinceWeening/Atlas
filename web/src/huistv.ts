@@ -1,4 +1,5 @@
 import type { HuisTegel } from '../../server/src/huisbeheer';
+import { icoon } from './tegels';
 import { APPS } from './tv';
 import { post } from './melding';
 import { api, bijElkaar, dialoog, el, fout, keuze, knop, symbool, toets, tvNaam, type Ding } from './huis-ui';
@@ -103,16 +104,7 @@ function verder(naam: string, remote?: Remote) {
   void laad();
 }
 
-export function tekenTv(
-  vak: HTMLElement,
-  a: Ding,
-  t: HuisTegel,
-  alle: Ding[],
-  afstanden: Remote[],
-  openTv: (id: string) => void,
-  ververs: () => void,
-  details?: () => void,
-) {
+function tvStatus(a: Ding, alle: Ding[], afstanden: Remote[]) {
   const leden = alle.filter((b): b is Ding & Media => bijElkaar(a, b) && !!b.media && b.bereikbaar);
   const remotes = afstanden.filter((r) => r.bereikbaar);
   const groep = alle.filter((b) => bijElkaar(a, b));
@@ -124,6 +116,74 @@ export function tekenTv(
     leden.find((b) => b.media.staat === 'speelt') ?? leden.find((b) => b.media.staat !== 'uit') ?? leden[0];
   const m = speler?.media;
   const aan = m && m.staat !== 'uit';
+  return { leden, speler, remote, m, aan };
+}
+
+// Eén standaardtegel. Alleen het geopende venster bouwt de uitgebreide bediening op.
+export function maakTvTegel(
+  a: Ding, t: HuisTegel, alle: Ding[], afstanden: Remote[], open: () => void,
+) {
+  const { aan, m, remote } = tvStatus(a, alle, afstanden);
+  const naam = t.titel || a.naam;
+  const status = !m ? (remote ? 'Bedienen' : 'Offline') : aan ? m.titel || m.app || m.bron || 'Aan' : 'Uit';
+  const vak = el('div', 'g-tegel-vak tv-tegel');
+  vak.dataset.soort = 'tv';
+  vak.dataset.aan = String(!!aan);
+  const b = knop('', open, 'g-tegel');
+  b.dataset.focus = a.id;
+  b.setAttribute('aria-haspopup', 'dialog');
+  b.setAttribute('aria-label', naam + ', ' + status + ' · Bediening openen');
+  const bol = icoon('tv');
+  bol.classList.add('g-tegel-icoon');
+  const tekst = el('span', 'g-tegel-tekst');
+  tekst.append(el('span', 'g-tegel-naam', naam), el('span', 'g-tegel-staat', status));
+  b.append(bol, tekst);
+  vak.append(b);
+  return vak;
+}
+
+export function openTvScherm(
+  a: Ding, t: HuisTegel, apparaten: () => Ding[], afstanden: () => Remote[],
+  openTv: (id: string) => void, ververs: () => void, details: () => void,
+) {
+  const venster = el('dialog', 'hb hb-tv tv-scherm');
+  venster.setAttribute('aria-label', 'Bediening ' + (t.titel || a.naam));
+  venster.style.setProperty('--accent', t.kleur ?? '#85bcff');
+  const body = el('div', 'hb-body');
+  venster.append(body);
+  document.querySelector('.g-app')!.append(venster);
+  venster.addEventListener('close', () => venster.remove(), { once: true });
+  venster.addEventListener('click', e => {
+    if (e.target === venster) venster.close();
+  });
+  let vorige = '';
+  function werkBij() {
+    if (!venster.isConnected) return;
+    if (body.querySelector('input:active, select:focus, button:active')) return;
+    const groep = apparaten().filter(b => bijElkaar(a, b));
+    const remotes = afstanden();
+    const sleutel = JSON.stringify([groep, remotes]);
+    if (vorige === sleutel) return;
+    vorige = sleutel;
+    const positie = venster.scrollTop;
+    const focus = document.activeElement;
+    const label = body.contains(focus) ? focus?.getAttribute('aria-label') : null;
+    body.replaceChildren();
+    tekenTv(body, a, t, groep, remotes, openTv, ververs, details, () => venster.close());
+    if (label) Array.from(body.querySelectorAll<HTMLElement>('[aria-label]'))
+      .find(b => b.getAttribute('aria-label') === label)?.focus({ preventScroll: true });
+    venster.scrollTop = positie;
+  }
+  werkBij();
+  venster.showModal();
+  return { venster, werkBij };
+}
+
+function tekenTv(
+  vak: HTMLElement, a: Ding, t: HuisTegel, alle: Ding[], afstanden: Remote[],
+  openTv: (id: string) => void, ververs: () => void, details: () => void, sluit: () => void,
+) {
+  const { leden, speler, remote, m, aan } = tvStatus(a, alle, afstanden);
   const naam = t.titel || a.naam;
   const melding = el('small', 'hb-melding');
   melding.setAttribute('role', 'status');
@@ -149,12 +209,14 @@ export function tekenTv(
   vak.dataset.staat = aan ? 'aan' : remote || speler ? 'uit' : 'offline';
   const boven = el('div', 'hb-rij');
   const titel = el('strong', 'hb-naam', naam);
-  titel.prepend(symbool('tv'));
+  const terug = knop('×', sluit, 'hb-rond tv-terug');
+  terug.setAttribute('aria-label', 'Tv-bediening sluiten');
+  boven.append(terug);
   boven.append(titel);
   const acties = el('div', 'hb-acties');
   if (remote || speler)
     acties.append(toets('Afstandsbediening ' + naam, 'remote', () => openTv(remote?.id ?? speler!.id)));
-  if (details) acties.append(toets('Details van ' + naam, 'meer', details));
+  acties.append(toets('Details van ' + naam, 'meer', details));
   const power = kan(aan ? 'uit' : 'aan');
   if (power || remote)
     acties.append(

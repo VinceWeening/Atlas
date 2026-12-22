@@ -325,7 +325,6 @@
   font-weight: 450;
 }
 .hb-tv {
-  grid-row: span 2;
   background:
     radial-gradient(ellipse at 95% -20%, color-mix(in srgb, var(--accent) 28%, transparent), transparent 80%),
     var(--g-mat-vast);

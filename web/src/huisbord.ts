@@ -2,7 +2,7 @@ import type { Bord, HuisTegel } from '../../server/src/huisbeheer';
 import type { Garmin } from './garmin';
 import { dimtNu, icoon, icoonVoor, maakTegel } from './tegels';
 import { APPS } from './tv';
-import { basisApps, tekenTv, type Remote } from './huistv';
+import { basisApps, maakTvTegel, openTvScherm, type Remote } from './huistv';
 import {
   api,
   bijElkaar,
@@ -35,6 +35,8 @@ type Opties = {
   dim: (a: Ding, n: number) => Promise<void>;
   kamerUpdate: () => void;
   openTv: (id: string) => void;
+  ledKaart: () => HTMLElement;
+  ledStand: () => unknown;
   ververs: () => void;
   camera: (id: string) => void;
   regels: () => void;
@@ -62,8 +64,9 @@ const getal = (s: string) =>
   );
 const formaat = (i: Item): HuisTegel => ({
   id: i.id,
-  maat: i.camera || (i.apparaat && isTv(i.apparaat)) ? 'breed' : 'klein',
+  maat: i.camera ? 'breed' : 'klein',
 });
+const vasteMaat = (t: HuisTegel, a?: Ding) => t.id === 'ledpaneel.aan' || (!!a && isTv(a));
 const PAL = ['#73dec5', '#85bcff', '#ffbf6b', '#e6acff', '#ff919f', '#cee68e'];
 const keuzeKey = 'atlas.huis.profiel';
 const leesKeuze = () => {
@@ -439,8 +442,8 @@ export function maakHuisbord(root: HTMLElement, o: Opties) {
     });
     naam.maxLength = 40;
     naam.placeholder = item?.naam ?? t.id;
-    inhoud.append(
-      veld('Titel', naam),
+    inhoud.append(veld('Titel', naam));
+    if (!vasteMaat(t, item?.apparaat)) inhoud.append(
       veld(
         'Formaat',
         keuze(
@@ -620,7 +623,7 @@ export function maakHuisbord(root: HTMLElement, o: Opties) {
     const vak = el('article', 'hb-kaart');
     const naam = t.titel || item?.naam || t.id;
     vak.setAttribute('aria-label', naam);
-    vak.dataset.maat = t.maat;
+    vak.dataset.maat = vasteMaat(t, a) ? 'klein' : t.maat;
     vak.dataset.pos = String(index);
     const body = el('div', 'hb-body');
     body.inert = !!concept;
@@ -652,8 +655,11 @@ export function maakHuisbord(root: HTMLElement, o: Opties) {
       return vak;
     }
     if (a && isTv(a)) {
-      vak.classList.add('hb-tv');
-      tekenTv(body, a, t, alle, remotes, o.openTv, o.ververs);
+      vak.classList.add('hb-glas');
+      body.append(tvTegel(a, t, alle));
+    } else if (a?.id === 'ledpaneel.aan') {
+      vak.classList.add('hb-glas');
+      body.append(o.ledKaart());
     } else if (item.camera) {
       vak.classList.add('hb-camera');
       const beeld = el('img');
@@ -765,6 +771,7 @@ export function maakHuisbord(root: HTMLElement, o: Opties) {
       tegels.map((t) => [vind(t), o.bezig.has(t.id), o.gestart.has(t.id)]),
       remotes,
       alle.filter(isTv),
+      tegels.some(t => t.id === 'ledpaneel.aan') ? o.ledStand() : null,
       o.storing(),
       o.huis()?.bron,
       tegels.some((t) => vind(t)?.camera) ? Math.floor(Date.now() / 15000) : 0,
@@ -937,20 +944,21 @@ export function maakHuisbord(root: HTMLElement, o: Opties) {
     teken();
     o.kamerUpdate();
   }
+  let scherm: ReturnType<typeof openTvScherm> | undefined;
+  function tvTegel(a: Ding, t: HuisTegel, lijst: Ding[]) {
+    return maakTvTegel(a, t, lijst, remotes, () => {
+      scherm = openTvScherm(a, t, o.apparaten, () => remotes, o.openTv, o.ververs, () => o.details(a));
+      scherm.venster.addEventListener('close', () => { scherm = undefined; }, { once: true });
+    });
+  }
   function kamerTv(a: Ding) {
     const lijst = o.apparaten();
     const instellingen = bord && profiel().tegels?.find((t) => lijst.some((b) => b.id === t.id && bijElkaar(a, b)));
-    const t = instellingen || { id: a.id, maat: 'breed' as const };
-    const vak = el('article', 'hb hb-kaart hb-tv hb-kamertv');
-    vak.style.setProperty('--accent', t.kleur ?? PAL[1]);
-    vak.setAttribute('aria-label', t.titel || a.naam);
-    const body = el('div', 'hb-body');
-    tekenTv(body, a, t, lijst, remotes, o.openTv, o.ververs, () => o.details(a));
-    vak.append(body);
-    return vak;
+    return tvTegel(a, instellingen || { id: a.id, maat: 'klein' }, lijst);
   }
   return {
     kamerTv,
+    werkTvBij: () => scherm?.werkBij(),
     haalAfstand: () => void afstand(),
     tvSleutel: () => [remotes, bord?.versie, profielId],
     vast: (id: string) =>

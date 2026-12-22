@@ -994,7 +994,5 @@ body { font-family: var(--sans); color: var(--g-tekst); background: var(--grond)
 .g-led-bericht { display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .g-led-bericht-tekst { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 10px; }
 .g-led-bericht-tekst::before { content: ''; flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--kleur); box-shadow: 0 0 0 1px rgba(127, 127, 140, 0.45); }
-#led-open { white-space: nowrap; }
-@media (max-width: 760px) { #led-regel { display: none; } }
 .g-led-weg { min-width: 44px; justify-content: center; }
 .g-led-onder { justify-content: flex-start; }

@@ -59,7 +59,7 @@ function knop(tekst: string, klasse: string, klik: () => void, label?: string) {
   return k;
 }
 
-/** Korte regel over wat het paneel nu doet, voor onder de kop en op de aan/uit-tegel. */
+/** Korte status voor het bedieningsvenster en de toegankelijke naam van de tegel. */
 export function ledRegel(s: LedStand | null): string {
   if (!s?.bron) return '';
   if (!s.bereikbaar) return 'Niet bereikbaar';
@@ -577,41 +577,39 @@ export function maakLedpaneel(o: Opties) {
   }
 
   function kaart() {
-    const vak = maak('article', 'led-kaart g-mat');
-    const boven = maak('div', 'led-kop');
-    const aan = stand?.aan;
-    const stroom = knop(
-      aan ? 'Aan' : 'Uit',
-      'g-pil g-mat',
-      () => void schakel('ledpaneel.aan'),
-      'Ledpaneel ' + (aan ? 'uitzetten' : 'aanzetten'),
-    );
-    stroom.disabled = !stand?.bereikbaar || bezig;
-    stroom.setAttribute('aria-pressed', String(!!aan));
-    boven.append(maak('strong', undefined, 'Ledpaneel'), stroom);
+    const vak = maak('div', 'g-tegel-vak led-kaart');
+    const s = stand;
+    const live = s?.modus === 'darts' || s?.modus === 'voetbal';
+    const tekst = !s?.bereikbaar ? 'Offline' : s.aan === false ? 'Uit' : s.tekst || s.spel || 'Ledpaneel';
     const scherm = knop(
-      '',
-      'g-led-voorbeeld',
-      () => open(stand?.modus === 'darts' || stand?.modus === 'voetbal' ? 'live' : undefined),
-      'Open ledpaneel',
+      '', 'g-tegel g-led-voorbeeld',
+      () => open(live ? 'live' : s?.modus === 'score' ? 'score' : undefined),
+      'Ledpaneel openen · ' + (ledRegel(s) || tekst),
     );
-    const regel = maak(
-      'span',
-      undefined,
-      !stand?.bereikbaar ? 'Offline' : aan === false ? 'Uit' : stand?.tekst || 'Geen tekst',
-    );
-    if (stand?.kleur && stand.modus === 'tekst') regel.style.color = stand.kleur;
-    scherm.append(regel);
-    const acties = maak('div', 'led-acties');
-    acties.append(knop('Bericht', 'g-pil g-mat', () => open()));
-    if (stand?.kan.score) acties.append(knop('Score', 'g-pil g-mat', () => open('score')));
-    acties.append(knop('Live', 'g-pil g-mat', () => open('live')));
-    vak.append(
-      boven,
-      scherm,
-      maak('small', 'g-klein', [stand?.spel, stand?.hint].filter(Boolean).join(' · ') || ledRegel(stand)),
-      acties,
-    );
+    scherm.dataset.focus = 'ledpaneel.aan';
+    scherm.setAttribute('aria-haspopup', 'dialog');
+    const rust = !s?.bereikbaar || s.aan === false;
+    const speler = !rust && s.modus === 'darts' && s.spel
+      ? tekst.match(/^(.+?)\s+(?:·\s*)?(\S+)$/)
+      : null;
+    const regel = (waarde: string, klasse = '') => {
+      const lijn = maak('span', klasse, waarde);
+      // Houd de hele score in beeld, ook op een smalle telefoon.
+      lijn.style.setProperty('--led-maat', 128 / Math.max(1, Array.from(waarde).length) + 'cqw');
+      return lijn;
+    };
+    if (speler) {
+      scherm.append(regel(speler[1], 'led-speler'), regel(speler[2], 'led-score'));
+    } else {
+      const lijn = regel(tekst, rust ? 'led-rust' : '');
+      if (!rust && s.kleur && s.modus === 'tekst') lijn.style.color = s.kleur;
+      if (!rust && s.modus === 'tekst' && (s.lopend || tekst.length > 15)) {
+        scherm.dataset.loop = 'true';
+        scherm.style.setProperty('--duur', Math.max(6, tekst.length * 0.45) + 's');
+      }
+      scherm.append(lijn);
+    }
+    vak.append(scherm);
     return vak;
   }
   return { kaart, laad, schakel, open, stand: () => stand, tegels: () => ledTegels(stand, o.berichten()) };
