@@ -3,6 +3,13 @@ import { meldFout } from './melding';
 import { kiesUiterlijk, uiterlijk, type Thema } from './uiterlijk';
 
 type Scherm = 'vandaag' | 'huis' | 'cameras' | 'media';
+declare global {
+  interface Window {
+    /** Door de Windows-app in de pagina gezet (desktop/src-tauri/src/balk.js). */
+    atlasApp?: { zoekUpdate(): Promise<{ huidig: string; nieuw: string | null }>; installeerUpdate(): Promise<void> };
+  }
+}
+
 export type Datum = { id: string; titel: string; datum: string; van: string | null };
 export type Meldingen = {
   pc: boolean;
@@ -640,6 +647,38 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
     return sectie;
   }
 
+  /** Zoeken en bijwerken van de Windows-app. Alleen te zien in die app (vanaf 0.3); de browser en telefoon hebben hem niet. */
+  function tekenApp() {
+    const app = window.atlasApp;
+    if (!app) return [];
+    const sectie = maak('section', 'inst-sectie');
+    const tekst = maak('p', 'muted klein', 'Haal de nieuwste versie op zonder zelf een installer te downloaden.');
+    tekst.setAttribute('role', 'status');
+    const actie = knop('Zoeken naar update', 'knop zacht');
+    let gevonden: string | null = null;
+    actie.addEventListener('click', async () => {
+      actie.disabled = true;
+      try {
+        if (gevonden) {
+          tekst.textContent = `Versie ${gevonden} wordt opgehaald. Atlas sluit zo en opent vanzelf weer.`;
+          await app.installeerUpdate();
+          return;
+        }
+        tekst.textContent = 'Zoeken…';
+        const u = await app.zoekUpdate();
+        gevonden = u.nieuw;
+        tekst.textContent = u.nieuw ? `Versie ${u.nieuw} staat klaar. Je hebt nu ${u.huidig}.` : `Je hebt de nieuwste versie (${u.huidig}).`;
+      } catch (fout) {
+        gevonden = null;
+        tekst.textContent = typeof fout === 'string' ? fout : 'Dat is niet gelukt. Probeer het opnieuw.';
+      }
+      actie.textContent = gevonden ? 'Nu bijwerken' : 'Zoeken naar update';
+      actie.disabled = false;
+    });
+    sectie.append(maak('h3', 'lbl', 'WINDOWS-APP BIJWERKEN'), tekst, actie);
+    return [sectie];
+  }
+
   /** Wat Atlas allemaal vindt: groen is goed, warm is iets om naar te kijken, grijs staat uit. */
   /** Hoe je de Windows-app naar een ander serveradres laat wijzen. Dat adres staat in de app zelf, niet op de server. */
   function tekenServer() {
@@ -761,7 +800,7 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
       return;
     }
     const nieuw = versie.dataset.nieuw === 'true';
-    const panelen: Record<Tab, HTMLElement[]> = { ...delen, koppelingen: [await tekenStatus(), google, tekenServer(), ...(nieuw ? [] : [versie])] };
+    const panelen: Record<Tab, HTMLElement[]> = { ...delen, koppelingen: [...tekenApp(), await tekenStatus(), google, tekenServer(), ...(nieuw ? [] : [versie])] };
     const balk = maak('div', 'inst-tabs');
     balk.setAttribute('role', 'tablist');
     balk.setAttribute('aria-label', 'Onderdelen van de instellingen');

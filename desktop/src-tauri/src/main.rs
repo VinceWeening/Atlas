@@ -1,6 +1,8 @@
 // Atlas voor Windows: een venster rond de Atlas-pagina van de server, met systeemvak en autostart.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod update;
+
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -8,7 +10,10 @@ use tauri::{
 };
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_notification::NotificationExt;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc, OnceLock,
+};
 use std::time::Duration;
 
 // Bij autostart opent Atlas stil in het systeemvak.
@@ -56,7 +61,7 @@ fn maak_zwevend(app: &AppHandle) -> Option<WebviewWindow> {
 // Het menu van het systeemvak-icoon: een eigen venster in Atlas-stijl (start/menu.html) in plaats van het Windows-menu.
 const MENU: &str = "menu";
 const MENU_BREEDTE: f64 = 284.0;
-const MENU_HOOGTE: f64 = 320.0;
+const MENU_HOOGTE: f64 = 360.0;
 
 fn maak_menu(app: &AppHandle) -> Option<WebviewWindow> {
     WebviewWindowBuilder::new(app, MENU, WebviewUrl::App("menu.html".into()))
@@ -165,8 +170,20 @@ fn cookies(venster: &WebviewWindow, url: &Url) -> Option<String> {
     Some(lijst.iter().map(|c| format!("{}={}", c.name(), c.value())).collect::<Vec<_>>().join("; "))
 }
 
+// Alle verzoeken van de app lopen hierlangs. Met de TLS van het systeem, want zonder lukt geen enkel https-adres.
+pub(crate) fn web() -> &'static ureq::Agent {
+    static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
+    AGENT.get_or_init(|| {
+        let bouwer = ureq::AgentBuilder::new().try_proxy_from_env(true);
+        match native_tls::TlsConnector::new() {
+            Ok(tls) => bouwer.tls_connector(Arc::new(tls)).build(),
+            Err(_) => bouwer.build(),
+        }
+    })
+}
+
 fn haal(adres: &str, koek: &Option<String>) -> Option<serde_json::Value> {
-    let mut verzoek = ureq::get(adres).timeout(Duration::from_secs(5));
+    let mut verzoek = web().get(adres).timeout(Duration::from_secs(5));
     if let Some(k) = koek {
         verzoek = verzoek.set("Cookie", k);
     }
@@ -181,7 +198,7 @@ fn testmelding(app: AppHandle) {
         if !matches!(url.scheme(), "http" | "https") || url.host_str() == Some("tauri.localhost") {
             return;
         }
-        let mut verzoek = ureq::post(&format!("{}/api/meldingen/test", url.origin().ascii_serialization()))
+        let mut verzoek = web().post(&format!("{}/api/meldingen/test", url.origin().ascii_serialization()))
             .timeout(Duration::from_secs(10));
         if let Some(k) = cookies(&venster, &url) {
             verzoek = verzoek.set("Cookie", &k);
@@ -294,7 +311,7 @@ fn main() {
             MacosLauncher::LaunchAgent,
             Some(vec![VERBORGEN]),
         ))
-        .invoke_handler(tauri::generate_handler![menu_keuze])
+        .invoke_handler(tauri::generate_handler![menu_keuze, update::update_zoek, update::update_installeer])
         .setup(|app| {
             let autostart = app.autolaunch();
             if !autostart.is_enabled().unwrap_or(false) {

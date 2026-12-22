@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-update-zoek"
+description = "Enables the update_zoek command without any pre-configured scope."
+commands.allow = ["update_zoek"]
+
+[[permission]]
+identifier = "deny-update-zoek"
+description = "Denies the update_zoek command without any pre-configured scope."
+commands.deny = ["update_zoek"]
