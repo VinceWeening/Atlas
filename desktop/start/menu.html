@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>Atlas-menu</title>
+<!--
+  Het menu van het systeemvak-icoon, in plaats van het grijze Windows-menu. De app laadt deze pagina in een doorzichtig
+  venster, zet het bij het icoon en roept atlasMenu({ verbonden }) aan. Een keuze gaat terug via menu_keuze.
+-->
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+  body { padding: 12px; font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: #f4f6fa; -webkit-user-select: none; user-select: none; cursor: default; }
+  .menu {
+    height: 100%; display: flex; flex-direction: column; padding: 8px; border-radius: 20px;
+    border: 1px solid rgba(255,255,255,0.15);
+    background: linear-gradient(180deg, #262f40 0%, #151a26 100%);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.12), 0 6px 12px rgba(0,0,0,0.35);
+    opacity: 0; transform: translateY(8px); transition: opacity 120ms linear, transform 200ms cubic-bezier(.05,.7,.1,1);
+  }
+  .menu.in { opacity: 1; transform: none; }
+  header { display: flex; align-items: center; gap: 12px; padding: 8px 10px 14px; }
+  header img { width: 38px; height: 38px; }
+  strong { display: block; font-size: 15px; font-weight: 600; line-height: 1.3; }
+  .staat { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: rgba(235,240,248,0.7); }
+  .staat i { width: 7px; height: 7px; border-radius: 50%; background: #ffcf8a; }
+  .staat.goed i { background: #6fe0a0; }
+  button {
+    display: flex; align-items: center; gap: 12px; width: 100%; height: 40px; padding: 0 12px; border: 0; border-radius: 12px;
+    background: transparent; color: inherit; font: inherit; font-size: 14px; text-align: left; outline: none;
+  }
+  button:hover, button:focus-visible { background: rgba(255,255,255,0.11); }
+  button:active { background: rgba(255,255,255,0.17); }
+  button:disabled { opacity: 0.45; }
+  button:disabled:hover { background: transparent; }
+  svg { width: 18px; height: 18px; flex: none; fill: none; stroke: rgba(235,240,248,0.78); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  hr { width: calc(100% - 24px); margin: 6px 12px; border: 0; border-top: 1px solid rgba(255,255,255,0.1); }
+  @media (prefers-reduced-motion: reduce) { .menu { transition: opacity 120ms linear; transform: none; } }
+</style>
+</head>
+<body>
+<div class="menu" id="menu" role="menu" aria-label="Atlas">
+  <header>
+    <img src="icoon.png" alt="">
+    <div><strong>Atlas</strong><span class="staat" id="staat"><i></i><span id="staat-tekst">Niet verbonden</span></span></div>
+  </header>
+  <button type="button" role="menuitem" data-keuze="openen"><svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M3 9.5h18"/></svg>Atlas openen</button>
+  <button type="button" role="menuitem" data-keuze="cameras" data-server><svg viewBox="0 0 24 24"><rect x="2.5" y="6.5" width="13" height="11" rx="2.5"/><path d="m15.5 10.6 5.2-3.1v9l-5.2-3.1z"/></svg>Camera’s bekijken</button>
+  <button type="button" role="menuitem" data-keuze="test" data-server><svg viewBox="0 0 24 24"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.500H4S6 15 6 10z"/><path d="M10 20h4"/></svg>Testmelding</button>
+  <hr>
+  <button type="button" role="menuitem" data-keuze="adres"><svg viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="7" rx="2"/><rect x="3.5" y="13" width="17" height="7" rx="2"/><path d="M7 7.500h.01M7 16.500h.01"/></svg>Server-adres wijzigen</button>
+  <button type="button" role="menuitem" data-keuze="afsluiten"><svg viewBox="0 0 24 24"><path d="M12 3.500v8"/><path d="M7 6.500a7.5 7.5 0 1 0 10 0"/></svg>Atlas afsluiten</button>
+</div>
+<script>
+  const menu = document.getElementById('menu');
+  const knoppen = [...menu.querySelectorAll('button')];
+  const kies = (keuze) => window.__TAURI_INTERNALS__.invoke('menu_keuze', { keuze });
+
+  window.atlasMenu = ({ verbonden }) => {
+    document.getElementById('staat').classList.toggle('goed', verbonden);
+    document.getElementById('staat-tekst').textContent = verbonden ? 'Verbonden met je server' : 'Niet verbonden';
+    menu.querySelectorAll('[data-server]').forEach((k) => { k.disabled = !verbonden; });
+    document.activeElement?.blur();
+    menu.classList.remove('in');
+    requestAnimationFrame(() => requestAnimationFrame(() => menu.classList.add('in')));
+  };
+
+  menu.addEventListener('click', (e) => {
+    const knop = e.target.closest('button');
+    if (knop) kies(knop.dataset.keuze);
+  });
+  document.addEventListener('contextmenu', (e) => e.preventDefault());
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') kies('dicht');
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const actief = knoppen.filter((k) => !k.disabled);
+    const nu = actief.indexOf(document.activeElement);
+    const stap = e.key === 'ArrowDown' ? nu + 1 : nu < 0 ? actief.length - 1 : nu - 1;
+    actief[(stap + actief.length) % actief.length].focus();
+  });
+</script>
+</body>
+</html>
