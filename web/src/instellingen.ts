@@ -1,6 +1,7 @@
 // Het tandwiel: blokken aan/uit, startscherm, belangrijke data en de Google-koppeling.
 import { meldFout } from './melding';
 import { isAvond, kiesUiterlijk, uiterlijk, type Thema } from './uiterlijk';
+import { leesTijd } from './tijdveld';
 
 type Scherm = 'vandaag' | 'huis' | 'cameras' | 'media';
 declare global {
@@ -168,13 +169,25 @@ function periodeRij(naam: string, uitleg: string, p: Periode, bewaar: (p: Period
   const tijden = maak('div', 'inst-tijden');
   for (const deel of ['van', 'tot'] as const) {
     const veld = maak('input', 'inst-veld tijd-veld');
-    veld.type = 'time';
+    // Een eigen veld op de pc: dat van de browser toont AM/PM als Windows op Engels staat. Op de telefoon het vertrouwde wieltje.
+    if (matchMedia('(pointer: coarse)').matches) veld.type = 'time';
+    else {
+      veld.type = 'text';
+      veld.maxLength = 5;
+      veld.autocomplete = 'off';
+      veld.addEventListener('focus', () => veld.select());
+      veld.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') veld.blur();
+      });
+    }
     veld.value = p[deel];
     veld.setAttribute('aria-label', `${naam} ${deel}`);
     veld.addEventListener('change', async () => {
-      if (!/^\d{2}:\d{2}$/.test(veld.value)) return;
+      const tijd = leesTijd(veld.value);
+      veld.value = tijd ?? p[deel];
+      if (!tijd) return;
       const vorig = p;
-      p = { ...p, [deel]: veld.value };
+      p = { ...p, [deel]: tijd };
       try {
         await bewaar(p);
       } catch {
@@ -306,7 +319,7 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
     const data = maak('section', 'inst-sectie');
     data.append(
       maak('h3', 'inst-titel', 'Belangrijke data'),
-      maak('p', 'muted klein', 'Vul bij een periode, zoals een stage, ook Van in.'),
+      maak('p', 'muted klein', 'Eén dag? Vul dan alleen Tot in.'),
     );
     const regels = maak('div');
     const regel = (d?: Datum) => {
@@ -324,16 +337,19 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
       const tot = maak('input', 'inst-veld');
       tot.type = 'date';
       tot.value = d?.datum ?? '';
-      tot.setAttribute('aria-label', 'Datum of t/m');
+      tot.setAttribute('aria-label', 'Tot, of de dag zelf');
       const weg = knop('×', 'knop zacht');
       weg.setAttribute('aria-label', 'Regel verwijderen');
       weg.addEventListener('click', () => r.remove());
-      r.append(titel, van, tot, weg);
+      const datum = (naam: string, veld: HTMLInputElement) => {
+        const label = maak('label', 'inst-datum-deel');
+        label.append(maak('span', 'klein muted', naam), veld);
+        return label;
+      };
+      r.append(titel, weg, datum('Van', van), datum('Tot', tot));
       return r;
     };
-    const kop = maak('div', 'inst-datum inst-kop');
-    kop.append(maak('span', 'klein muted', 'Naam'), maak('span', 'klein muted', 'Van (optioneel)'), maak('span', 'klein muted', 'Datum / t/m'), maak('span'));
-    regels.append(kop, ...inst.belangrijk.map(regel));
+    regels.append(...inst.belangrijk.map(regel));
     const toevoegen = knop('Regel toevoegen', 'knop zacht');
     toevoegen.addEventListener('click', () => regels.append(regel()));
     const opslaan = knop('Opslaan');
@@ -348,7 +364,7 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
         .filter((d) => d.titel.trim() || d.datum);
       try {
         inst = await bewaar({ belangrijk: lijst as Datum[] });
-        regels.replaceChildren(kop, ...inst.belangrijk.map(regel));
+        regels.replaceChildren(...inst.belangrijk.map(regel));
         melding.textContent = 'Opgeslagen.';
       } catch (fout) {
         melding.textContent = (fout as Error).message;
