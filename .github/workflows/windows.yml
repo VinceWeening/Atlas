@@ -3,10 +3,13 @@ name: Windows-app
 on:
   push:
     branches: [main]
-    paths: ['desktop/**']
+    paths: ['desktop/**', '.github/workflows/windows.yml']
   pull_request:
-    paths: ['desktop/**']
+    paths: ['desktop/**', '.github/workflows/windows.yml']
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   bouwen:
@@ -27,10 +30,38 @@ jobs:
         with:
           workspaces: desktop/src-tauri
       - run: npm ci
-      - run: npm run build
+      # Elke build krijgt een hoger nummer, zodat de app ziet dat er iets nieuws is.
+      - name: Installer bouwen
+        shell: bash
+        run: |
+          VERSIE="0.3.${{ github.run_number }}"
+          echo "{\"version\":\"$VERSIE\"}" > versie.json
+          npm run build -- --config versie.json
       - uses: actions/upload-artifact@v4
         with:
           name: atlas-windows-installer
-          path: |
-            desktop/src-tauri/target/release/bundle/msi/*.msi
-            desktop/src-tauri/target/release/bundle/nsis/*.exe
+          path: desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+
+  # Alleen wat is samengevoegd wordt een uitgave; daar zoekt de updateknop in de app naar.
+  uitgeven:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: bouwen
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: atlas-windows-installer
+          path: installer
+      - name: Uitgave klaarzetten
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSIE: 0.3.${{ github.run_number }}
+        run: >
+          gh release create "windows-v$VERSIE" installer/*-setup.exe
+          --target "$GITHUB_SHA" --title "Atlas voor Windows $VERSIE"
+          --notes "Installeer hem in Atlas via het tandwiel › Koppelingen › Zoeken naar update." --latest

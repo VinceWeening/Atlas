@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "vensterbalk",
-  "description": "De eigen vensterbalk op de pagina van de server: alleen het hoofdvenster verplaatsen, minimaliseren, vergroten en sluiten. De server staat op een adres dat je zelf kiest, daarom geldt dit voor elk adres.",
+  "description": "De eigen vensterbalk op de pagina van de server: alleen het hoofdvenster verplaatsen, minimaliseren, vergroten en sluiten, en de app bijwerken vanuit het tandwiel (altijd met de nieuwste uitgave van GitHub). De server staat op een adres dat je zelf kiest, daarom geldt dit voor elk adres.",
   "windows": ["main"],
   "remote": { "urls": ["http://*:*/*", "https://*:*/*"] },
   "permissions": [
@@ -9,6 +9,8 @@
     "core:window:allow-minimize",
     "core:window:allow-toggle-maximize",
     "core:window:allow-is-maximized",
-    "core:window:allow-close"
+    "core:window:allow-close",
+    "allow-update-zoek",
+    "allow-update-installeer"
   ]
 }

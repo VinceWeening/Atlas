@@ -27,11 +27,13 @@ De pc-app bewaart geen inloggegevens. Hij opent alleen de pagina van de server. 
 
 ### 2. Windows-app
 
-1. Ga op GitHub naar Actions › "Windows-app" › de laatste groene run › download `atlas-windows-installer`.
-2. Pak het zip-bestand uit en installeer het `.msi`-bestand.
+1. Download op GitHub bij [Releases](https://github.com/VinceWeening/Atlas/releases/latest) het bestand dat eindigt op `-setup.exe`. Dat hoeft maar één keer.
+2. Open het bestand en installeer Atlas.
 3. Bij de eerste start vraagt Atlas om het server-adres, bijvoorbeeld `http://zimaos:8790` (de Tailscale-naam van je ZimaOS).
 
 Daarna start Atlas met Windows mee, stil in het systeemvak. Klik op het icoon om het venster te openen. Sluiten verstopt het venster; echt afsluiten gaat via het menu van het icoon. Daar kun je ook het server-adres wijzigen.
+
+Bijwerken gaat vanaf versie 0.3 in de app: tandwiel › Koppelingen › **Zoeken naar update**, of dezelfde regel in het systeemvak-menu. Na elke samengevoegde wijziging in `desktop/` zet GitHub Actions een uitgave klaar. De app haalt daar de nieuwste installer op, vergelijkt het controlegetal (SHA-256) van GitHub, installeert en opent opnieuw. De tests hiervan draai je met `cargo test` in `desktop/src-tauri`.
 
 Het venster heeft geen Windows-rand. De knoppen voor minimaliseren, vergroten en sluiten staan in de kop van Atlas zelf; aan elk leeg stuk van die kop versleep je het venster en met dubbelklikken vergroot je het (`desktop/src-tauri/src/balk.js`). Rechtsklik op het icoon in het systeemvak opent een eigen menu (`desktop/start/menu.html`). Alle iconen maak je opnieuw met `python web/icoon/maak-iconen.py`.
 

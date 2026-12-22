@@ -50,6 +50,7 @@
   <button type="button" role="menuitem" data-keuze="test" data-server><svg viewBox="0 0 24 24"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.500H4S6 15 6 10z"/><path d="M10 20h4"/></svg>Testmelding</button>
   <hr>
   <button type="button" role="menuitem" data-keuze="adres"><svg viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="7" rx="2"/><rect x="3.5" y="13" width="17" height="7" rx="2"/><path d="M7 7.500h.01M7 16.500h.01"/></svg>Server-adres wijzigen</button>
+  <button type="button" role="menuitem" id="update"><svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M4.5 19.5h15"/></svg><span id="update-tekst" aria-live="polite">Zoeken naar update</span></button>
   <button type="button" role="menuitem" data-keuze="afsluiten"><svg viewBox="0 0 24 24"><path d="M12 3.500v8"/><path d="M7 6.500a7.5 7.5 0 1 0 10 0"/></svg>Atlas afsluiten</button>
 </div>
 <script>
@@ -61,13 +62,38 @@
     document.getElementById('staat').classList.toggle('goed', verbonden);
     document.getElementById('staat-tekst').textContent = verbonden ? 'Verbonden met je server' : 'Niet verbonden';
     menu.querySelectorAll('[data-server]').forEach((k) => { k.disabled = !verbonden; });
+    if (!gevonden && !bezig) zeg('Zoeken naar update');
     document.activeElement?.blur();
     menu.classList.remove('in');
     requestAnimationFrame(() => requestAnimationFrame(() => menu.classList.add('in')));
   };
 
+  // Zoeken en bijwerken gebeurt op de regel zelf. Een gevonden update blijft staan als je wegklikt.
+  const update = document.getElementById('update');
+  let gevonden = null, bezig = false;
+  const zeg = (tekst) => { document.getElementById('update-tekst').textContent = tekst; };
+  update.addEventListener('click', async () => {
+    if (bezig) return;
+    bezig = true;
+    try {
+      if (gevonden) {
+        zeg('Downloaden…');
+        await window.__TAURI_INTERNALS__.invoke('update_installeer');
+      } else {
+        zeg('Zoeken…');
+        const u = await window.__TAURI_INTERNALS__.invoke('update_zoek');
+        gevonden = u.nieuw;
+        zeg(u.nieuw ? `Nu bijwerken naar ${u.nieuw}` : 'Je hebt de nieuwste versie');
+      }
+    } catch {
+      gevonden = null;
+      zeg('Niet gelukt, probeer opnieuw');
+    }
+    bezig = false;
+  });
+
   menu.addEventListener('click', (e) => {
-    const knop = e.target.closest('button');
+    const knop = e.target.closest('[data-keuze]');
     if (knop) kies(knop.dataset.keuze);
   });
   document.addEventListener('contextmenu', (e) => e.preventDefault());

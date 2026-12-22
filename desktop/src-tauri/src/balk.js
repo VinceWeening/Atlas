@@ -9,6 +9,11 @@
   window.__atlasBalk = true;
 
   const doe = (wat) => window.__TAURI_INTERNALS__.invoke(`plugin:window|${wat}`).catch(() => {});
+  // Voor het tandwiel van Atlas: daar staat de updateknop van de Windows-app. Buiten de app bestaat dit niet.
+  window.atlasApp = {
+    zoekUpdate: () => window.__TAURI_INTERNALS__.invoke('update_zoek'),
+    installeerUpdate: () => window.__TAURI_INTERNALS__.invoke('update_installeer'),
+  };
   const STROOK = 32; // hoogte van de sleepstrook op pagina's zonder Atlas-kop
   const KLIKBAAR = 'a, button, input, select, textarea, label, summary, video, [role="button"], [role="tab"], [role="slider"], [contenteditable="true"]';
 
