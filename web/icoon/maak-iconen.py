@@ -5,9 +5,15 @@ Nodig: Google Chrome of Microsoft Edge (rendert de SVG, zonder iets te downloade
 
 - web/public: icon-512, icon-192 en apple-touch-icon, vlak tot de rand (iOS en Android ronden zelf af).
 - desktop: app-icon.png en alle bestanden in desktop/src-tauri/icons, met afgeronde hoeken en een smalle rand
-  eromheen, zoals Windows-iconen. Elke PNG daar houdt de maat die hij al had.
+  eromheen, zoals Windows-iconen. Elke PNG daar houdt de maat die hij al had. Tot en met 48 pixels komt het beeld uit
+  atlas-klein.svg, dat in de taakbalk en het systeemvak leesbaar blijft.
+
+Staat de browser ergens anders (Linux, macOS), geef hem dan mee met de omgevingsvariabele CHROME.
 """
+import io
+import os
 import shutil
+import struct
 import subprocess
 import tempfile
 from pathlib import Path
@@ -16,8 +22,11 @@ from PIL import Image, ImageDraw
 
 REPO = Path(__file__).resolve().parents[2]
 BRON = REPO / "web" / "icoon" / "atlas.svg"
+KLEIN = REPO / "web" / "icoon" / "atlas-klein.svg"
+KLEIN_TOT = 48
 # Chrome eerst: Edge schrijft op sommige pc's in headless-stand stilletjes geen schermafbeelding.
 EDGE = [
+    *([Path(os.environ["CHROME"])] if os.environ.get("CHROME") else []),
     Path(r"C:\Program Files\Google\Chrome\Application\chrome.exe"),
     Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"),
     Path(r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"),
@@ -25,13 +34,13 @@ EDGE = [
 MAAT = 1024
 
 
-def render() -> Image.Image:
+def render(bron: Path) -> Image.Image:
     edge = next((p for p in EDGE if p.exists()), None)
     if not edge:
         raise SystemExit("Chrome of Edge niet gevonden")
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
-        shutil.copy(BRON, tmp / "atlas.svg")
+        shutil.copy(bron, tmp / "atlas.svg")
         (tmp / "icoon.html").write_text(
             f'<!doctype html><html><body style="margin:0;background:transparent">'
             f'<img src="atlas.svg" width="{MAAT}" height="{MAAT}" style="display:block"></body></html>',
@@ -39,7 +48,7 @@ def render() -> Image.Image:
         )
         uit = tmp / "icoon.png"
         subprocess.run(
-            [str(edge), "--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=1",
+            [str(edge), "--headless=new", *(["--no-sandbox"] if os.name != "nt" else []), "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=1",
              "--default-background-color=00000000", f"--window-size={MAAT},{MAAT}",
              f"--user-data-dir={tmp / 'profiel'}", f"--screenshot={uit}", (tmp / "icoon.html").as_uri()],
             check=True, capture_output=True, timeout=60,
@@ -65,8 +74,24 @@ def afgerond(vlak: Image.Image) -> Image.Image:
     return doek
 
 
+def bewaar_ico(pad: Path, beelden: list[Image.Image]):
+    """Schrijft de lagen in de gegeven volgorde; Pillow sorteert ze zelf, en dan staat 16 pixels vooraan."""
+    lagen = []
+    for beeld in beelden:
+        buffer = io.BytesIO()
+        beeld.save(buffer, "PNG", optimize=True)
+        lagen.append(buffer.getvalue())
+    begin = 6 + 16 * len(lagen)
+    kop, inhoud = struct.pack("<HHH", 0, 1, len(lagen)), b""
+    for beeld, laag in zip(beelden, lagen):
+        maat = beeld.width % 256  # 256 schrijf je in een ico als 0
+        kop += struct.pack("<BBBBHHII", maat, maat, 0, 0, 1, 32, len(laag), begin + len(inhoud))
+        inhoud += laag
+    pad.write_bytes(kop + inhoud)
+
+
 def main():
-    vlak = render()
+    vlak = render(BRON)
     web = REPO / "web" / "public"
     for naam, maat in (("icon-512.png", 512), ("icon-192.png", 192), ("apple-touch-icon.png", 180)):
         vlak.convert("RGB").resize((maat, maat), Image.LANCZOS).save(web / naam, optimize=True)
@@ -75,10 +100,14 @@ def main():
     rond = afgerond(vlak)
     rond.save(REPO / "desktop" / "app-icon.png", optimize=True)
     iconen = REPO / "desktop" / "src-tauri" / "icons"
+    rond_klein = afgerond(render(KLEIN))
+
+    def op_maat(maat: int) -> Image.Image:
+        return (rond_klein if maat <= KLEIN_TOT else rond).resize((maat, maat), Image.LANCZOS)
+
     for png in sorted(iconen.glob("*.png")):
-        maat = Image.open(png).size
-        rond.resize(maat, Image.LANCZOS).save(png, optimize=True)
-    rond.save(iconen / "icon.ico", sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (256, 256)])
+        op_maat(Image.open(png).width).save(png, optimize=True)
+    bewaar_ico(iconen / "icon.ico", [op_maat(m) for m in (32, 16, 20, 24, 40, 48, 64, 128, 256)])
     rond.save(iconen / "icon.icns")
     print("Klaar: web/public, desktop/app-icon.png en desktop/src-tauri/icons")
 

@@ -33,6 +33,8 @@ De pc-app bewaart geen inloggegevens. Hij opent alleen de pagina van de server. 
 
 Daarna start Atlas met Windows mee, stil in het systeemvak. Klik op het icoon om het venster te openen. Sluiten verstopt het venster; echt afsluiten gaat via het menu van het icoon. Daar kun je ook het server-adres wijzigen.
 
+Het venster heeft geen Windows-rand. De knoppen voor minimaliseren, vergroten en sluiten staan in de kop van Atlas zelf; aan elk leeg stuk van die kop versleep je het venster en met dubbelklikken vergroot je het (`desktop/src-tauri/src/balk.js`). Rechtsklik op het icoon in het systeemvak opent een eigen menu (`desktop/start/menu.html`). Alle iconen maak je opnieuw met `python web/icoon/maak-iconen.py`.
+
 ## Home Assistant koppelen
 
 Atlas vraagt zelf aan Home Assistant welke ruimtes, lampen, temperatuursensoren, camera's, scènes en weerbericht er zijn. Je hoeft niets per lamp in te stellen.

@@ -8,6 +8,7 @@ use tauri::{
 };
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_notification::NotificationExt;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 // Bij autostart opent Atlas stil in het systeemvak.
@@ -17,6 +18,9 @@ const VERBORGEN: &str = "--verborgen";
 const INSTELLINGEN: &str = "http://tauri.localhost/index.html#instellen";
 #[cfg(not(windows))]
 const INSTELLINGEN: &str = "tauri://localhost/index.html#instellen";
+
+// Of de laatste ronde meldingen ophalen lukte; het systeemvak-menu laat dat zien.
+static VERBONDEN: AtomicBool = AtomicBool::new(false);
 
 fn toon(app: &AppHandle) {
     if let Some(venster) = app.get_webview_window("main") {
@@ -47,6 +51,77 @@ fn maak_zwevend(app: &AppHandle) -> Option<WebviewWindow> {
         .visible(false)
         .build()
         .ok()
+}
+
+// Het menu van het systeemvak-icoon: een eigen venster in Atlas-stijl (start/menu.html) in plaats van het Windows-menu.
+const MENU: &str = "menu";
+const MENU_BREEDTE: f64 = 284.0;
+const MENU_HOOGTE: f64 = 320.0;
+
+fn maak_menu(app: &AppHandle) -> Option<WebviewWindow> {
+    WebviewWindowBuilder::new(app, MENU, WebviewUrl::App("menu.html".into()))
+        .title("Atlas-menu")
+        .inner_size(MENU_BREEDTE, MENU_HOOGTE)
+        .resizable(false)
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .visible(false)
+        .build()
+        .ok()
+}
+
+// Zet het menu bij de muis, binnen het werkgebied van dat scherm: boven een taakbalk onderin, onder een taakbalk bovenin.
+fn toon_menu(app: &AppHandle, x: f64, y: f64) {
+    let Some(menu) = app.get_webview_window(MENU) else { return };
+    let scherm = menu.monitor_from_point(x, y).ok().flatten().or_else(|| menu.primary_monitor().ok().flatten());
+    if let Some(scherm) = scherm {
+        let vlak = scherm.work_area();
+        let b = (MENU_BREEDTE * scherm.scale_factor()) as i32;
+        let h = (MENU_HOOGTE * scherm.scale_factor()) as i32;
+        let (links, boven) = (vlak.position.x, vlak.position.y);
+        let (rechts, onder) = (links + vlak.size.width as i32, boven + vlak.size.height as i32);
+        let px = (x as i32 - b / 2).min(rechts - b).max(links);
+        let py = (y as i32 - h).min(onder - h).max(boven);
+        let _ = menu.set_position(PhysicalPosition::new(px, py));
+    }
+    let _ = menu.eval(format!("window.atlasMenu({{ verbonden: {} }})", VERBONDEN.load(Ordering::Relaxed)));
+    let _ = menu.show();
+    let _ = menu.set_focus();
+}
+
+fn open_cameras(app: &AppHandle) {
+    toon(app);
+    if let Some(venster) = app.get_webview_window("main") {
+        let _ = venster.eval("location.hash = ''; location.hash = 'cameras';");
+    }
+}
+
+fn voer_uit(app: &AppHandle, keuze: &str) {
+    match keuze {
+        "openen" => toon(app),
+        "cameras" => open_cameras(app),
+        "test" => testmelding(app.clone()),
+        "adres" => {
+            if let (Some(venster), Ok(url)) = (app.get_webview_window("main"), INSTELLINGEN.parse::<Url>()) {
+                let _ = venster.navigate(url);
+            }
+            toon(app);
+        }
+        "afsluiten" => app.exit(0),
+        _ => {}
+    }
+}
+
+#[tauri::command]
+fn menu_keuze(app: AppHandle, venster: WebviewWindow, keuze: String) {
+    if venster.label() != MENU {
+        return;
+    }
+    let _ = venster.hide();
+    voer_uit(&app, &keuze);
 }
 
 fn zet_rechtsonder(venster: &WebviewWindow) {
@@ -140,6 +215,7 @@ fn meldingen(app: AppHandle) {
             let Ok(url) = venster.url() else { continue };
             let server = matches!(url.scheme(), "http" | "https") && url.host_str() != Some("tauri.localhost");
             if !server {
+                VERBONDEN.store(false, Ordering::Relaxed);
                 continue;
             }
             let oorsprong = url.origin().ascii_serialization();
@@ -157,8 +233,7 @@ fn meldingen(app: AppHandle) {
                             let _ = z.hide();
                         }
                         if hash.starts_with("bekijk") {
-                            toon(&app);
-                            let _ = venster.eval("location.hash = ''; location.hash = 'cameras';");
+                            open_cameras(&app);
                         }
                     }
                 }
@@ -184,8 +259,10 @@ fn meldingen(app: AppHandle) {
                 Some(na) => format!("{}/api/meldingen?na={}", oorsprong, na),
                 None => format!("{}/api/meldingen", oorsprong),
             };
-            let Some(data) = haal(&adres, &koek) else { continue };
-            let Some(nieuw) = data["laatste"].as_u64() else { continue };
+            let data = haal(&adres, &koek).unwrap_or_default();
+            let nieuw = data["laatste"].as_u64();
+            VERBONDEN.store(nieuw.is_some(), Ordering::Relaxed);
+            let Some(nieuw) = nieuw else { continue };
             let vooraan = venster.is_visible().unwrap_or(false) && venster.is_focused().unwrap_or(false);
             // De eerste keer en na een herstart van de server alleen onthouden waar we zijn.
             if laatste.is_some_and(|l| nieuw >= l) && !vooraan {
@@ -217,54 +294,50 @@ fn main() {
             MacosLauncher::LaunchAgent,
             Some(vec![VERBORGEN]),
         ))
+        .invoke_handler(tauri::generate_handler![menu_keuze])
         .setup(|app| {
             let autostart = app.autolaunch();
             if !autostart.is_enabled().unwrap_or(false) {
                 let _ = autostart.enable();
             }
 
-            if std::env::args().any(|arg| arg == VERBORGEN) {
-                if let Some(venster) = app.get_webview_window("main") {
-                    let _ = venster.hide();
-                }
-            }
+            // Het hoofdvenster heeft geen Windows-rand; balk.js zet onze eigen knoppen in de pagina.
+            let verborgen = std::env::args().any(|arg| arg == VERBORGEN);
+            let instelling = app.config().app.windows[0].clone();
+            WebviewWindowBuilder::from_config(app.handle(), &instelling)?
+                .visible(!verborgen)
+                .initialization_script(include_str!("balk.js"))
+                .build()?;
 
-            let openen = MenuItem::with_id(app, "openen", "Atlas openen", true, None::<&str>)?;
-            let test = MenuItem::with_id(app, "test", "Testmelding", true, None::<&str>)?;
-            let adres = MenuItem::with_id(app, "adres", "Server-adres wijzigen", true, None::<&str>)?;
-            let afsluiten = MenuItem::with_id(app, "afsluiten", "Afsluiten", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&openen, &test, &adres, &afsluiten])?;
-
-            TrayIconBuilder::new()
-                .icon(app.default_window_icon().unwrap().clone())
+            let mut systeemvak = TrayIconBuilder::new()
+                .icon(tauri::include_image!("icons/systeemvak.png"))
                 .tooltip("Atlas")
-                .menu(&menu)
                 .show_menu_on_left_click(false)
-                .on_menu_event(|app, event| match event.id.as_ref() {
-                    "openen" => toon(app),
-                    "adres" => {
-                        if let (Some(venster), Ok(url)) =
-                            (app.get_webview_window("main"), INSTELLINGEN.parse::<Url>())
-                        {
-                            let _ = venster.navigate(url);
-                        }
-                        toon(app);
-                    }
-                    "test" => testmelding(app.clone()),
-                    "afsluiten" => app.exit(0),
-                    _ => {}
-                })
+                .on_menu_event(|app, event| voer_uit(app, event.id.as_ref()))
                 .on_tray_icon_event(|tray, event| {
-                    if let TrayIconEvent::Click {
-                        button: MouseButton::Left,
-                        button_state: MouseButtonState::Up,
-                        ..
-                    } = event
-                    {
-                        toon(tray.app_handle());
+                    if let TrayIconEvent::Click { button, button_state: MouseButtonState::Up, position, .. } = event {
+                        match button {
+                            MouseButton::Left => toon(tray.app_handle()),
+                            MouseButton::Right => toon_menu(tray.app_handle(), position.x, position.y),
+                            _ => {}
+                        }
                     }
-                })
-                .build(app)?;
+                });
+            // Linux geeft geen klikken op het icoon door, en zonder menuvenster moet je er ook bij kunnen: dan het gewone menu.
+            if maak_menu(app.handle()).is_none() || cfg!(target_os = "linux") {
+                let regel = |id: &str, tekst: &str| MenuItem::with_id(app, id, tekst, true, None::<&str>);
+                systeemvak = systeemvak.menu(&Menu::with_items(
+                    app,
+                    &[
+                        &regel("openen", "Atlas openen")?,
+                        &regel("cameras", "Camera’s bekijken")?,
+                        &regel("test", "Testmelding")?,
+                        &regel("adres", "Server-adres wijzigen")?,
+                        &regel("afsluiten", "Atlas afsluiten")?,
+                    ],
+                )?);
+            }
+            systeemvak.build(app)?;
 
             maak_zwevend(app.handle());
             meldingen(app.handle().clone());
@@ -274,6 +347,10 @@ fn main() {
             // Sluiten verstopt het venster in het systeemvak; afsluiten gaat via het menu.
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
+                let _ = window.hide();
+            }
+            // Klik je naast het menu, dan gaat het dicht.
+            if let (WindowEvent::Focused(false), MENU) = (event, window.label()) {
                 let _ = window.hide();
             }
         })
