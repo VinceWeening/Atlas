@@ -172,14 +172,17 @@ const ledAan = () => staat.inst?.blokken.ledpaneel !== false;
 const ledTegels = () => (ledAan() ? led.tegels() : []);
 const alleApparaten = () => [...(staat.ruimtes ?? []).flatMap((r) => r.apparaten), ...staat.overig, ...ledTegels()];
 const vind = (id: string) => alleApparaten().find((a) => a.id === id);
-const plekVan = (id: string) =>
-  isLed(id) ? (id === 'ledpaneel.aan' ? undefined : 'Ledpaneel') : staat.ruimtes?.find((r) => r.apparaten.some((a) => a.id === id))?.naam;
+const isLedSchakelaar = (id: string) => /^switch\.led_ble_/.test(id);
+/** De kamer waar het ledpaneel in Home Assistant hangt; daar staan zijn tegels op Huis. */
+const ledKamer = () => staat.ruimtes?.find((r) => r.apparaten.some((a) => isLedSchakelaar(a.id)));
+const plekVan = (id: string): string | undefined =>
+  isLed(id) ? (ledKamer()?.naam ?? (id === 'ledpaneel.aan' ? undefined : 'Ledpaneel')) : staat.ruimtes?.find((r) => r.apparaten.some((a) => a.id === id))?.naam;
 /** Instelknoppen van camera's en speakers horen niet tussen de lampen; die staan wel bij Alle apparaten. */
 const INSTELKNOP = /autofocus|ir[_ -]?lamp|crossfade|loudness|autoplay|ungroup|groep opheffen|schermstatus|_detect$|_recordings$|_snapshots$|_motion$|_audio$|improve_contrast|review_/i;
 function hoortInHuis(a: Apparaat) {
   if (!a.bediening || a.bediening === 'start') return false;
   // De schakelaar van het ledpaneel staat al in het blok Ledpaneel.
-  if (/^switch\.led_ble_/.test(a.id) && ledAan() && led.stand()?.bron) return false;
+  if (isLedSchakelaar(a.id) && ledAan() && led.stand()?.bron) return false;
   if (['light', 'media_player', 'cover', 'fan'].includes(a.soort)) return true;
   return !INSTELKNOP.test(`${a.id} ${a.naam}`);
 }
@@ -447,7 +450,9 @@ function tekenHuis() {
   $('alles-uit').hidden = aan.length === 0;
 
   tekenLed();
-  const sleutel = JSON.stringify([ruimtes, staat.overig, [...staat.bezig], [...staat.gestart], !!led.stand()?.bron]);
+  const ledHier = ledKamer();
+  const ledLijst = ledHier ? ledTegels() : [];
+  const sleutel = JSON.stringify([ruimtes, staat.overig, [...staat.bezig], [...staat.gestart], ledLijst]);
   const vak = $('ruimtes');
   if (vak.dataset.sleutel === sleutel) return;
   vak.dataset.sleutel = sleutel;
@@ -463,7 +468,8 @@ function tekenHuis() {
   }
   const secties: HTMLElement[] = [];
   for (const r of ruimtes) {
-    const dingen = r.apparaten.filter(hoortInHuis);
+    // Huis is alles per kamer: het ledpaneel staat in de kamer waar het in Home Assistant hangt.
+    const dingen = [...r.apparaten.filter(hoortInHuis), ...(r === ledHier ? ledLijst : [])];
     if (!dingen.length) continue;
     const sectie = maak('section', 'g-sectie g-ruimte');
     sectie.setAttribute('aria-label', r.naam);
@@ -493,7 +499,8 @@ function tekenHuis() {
 }
 
 function tekenLed() {
-  const tegels = ledTegels();
+  // Hangt het paneel in een kamer, dan staan de tegels daar; dit losse blok is alleen voor een paneel zonder kamer.
+  const tegels = ledKamer() ? [] : ledTegels();
   const sectie = $('led-sectie');
   sectie.hidden = !tegels.length;
   if (!tegels.length) return;

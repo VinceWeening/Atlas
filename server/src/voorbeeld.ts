@@ -180,6 +180,8 @@ export class VoorbeeldHuis {
         apparaten: [
           ...k.lampen.map(alsApparaat),
           ...(k.temperatuur != null ? [sensor(`sensor.${k.id}_temperatuur`, 'Temperatuur', `${k.temperatuur.toLocaleString('nl-NL')} °C`)] : []),
+          // Het ledpaneel hangt in het voorbeeldhuis op het bureau; Atlas zet zijn tegels in die kamer.
+          ...(k.id === 'bureau' ? [{ id: 'switch.led_ble_voorbeeld', naam: 'Ledpaneel', soort: 'switch', tekst: 'Aan', aan: true, bediening: 'schakel', bereikbaar: true } satisfies Apparaat] : []),
         ],
       })),
       overig: [
