@@ -21,6 +21,7 @@ import { type Beurt, aiAan, aiGeladen, aiModel, aiModelStaat, beantwoord, claude
 import { ruimte } from './ruimte.js';
 import { versie } from './versie.js';
 import { VoorbeeldHuis, voorbeeld } from './voorbeeld.js';
+import { liveBeeld } from './livebeeld.js';
 import { LedFout, Ledpaneel, alsActie } from './ledpaneel.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -703,6 +704,12 @@ app.get<{ Params: { id: string } }>('/api/camera/:id', async (request, reply) =>
     app.log.warn(fout);
     return reply.code(502).send({ fout: 'Camerabeeld niet beschikbaar' });
   }
+});
+
+liveBeeld(app, {
+  frigate: () => meldingen.frigate.adres,
+  frigateCameras: () => meldingen.frigateCameras(),
+  haStream: huis instanceof HomeAssistant ? (id, signaal) => huis.cameraStream(id, signaal) : null,
 });
 
 if (existsSync(webDir)) {

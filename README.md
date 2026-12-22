@@ -51,6 +51,16 @@ Lampen verschijnen in de kamer waaraan ze in Home Assistant zijn toegewezen. De 
 
 Dimbare lampen krijgen een schuifje voor de helderheid, en lampen die warm en koel wit kunnen een tweede schuifje daarvoor. Bij het grote camerabeeld (scherm Camera's) staan de instellingen van de camera zelf: alles wat Home Assistant bij die camera heeft, zoals IR-licht, dag/nacht-stand, spotlight, sirene en de schakelaars van Frigate (detectie, opnemen). Knoppen die een camera herstarten, resetten of bijwerken laat Atlas bewust weg.
 
+## Vloeiend camerabeeld
+
+Bij **Camera's** staat de knop **Vloeiend beeld** (per apparaat, standaard aan). Atlas kiest zelf de beste bron en zet die onder het beeld:
+
+- **Live · video**: de videostream van go2rtc (onderdeel van Frigate), met de volle beeldsnelheid van de camera en bijna zonder extra belasting. Hiervoor moet de camera in Frigate onder `go2rtc: streams:` staan, met dezelfde naam als de camera. Lukt video niet met H.265, zet de camera dan op H.264.
+- **Live**: bewegende JPEG's van Frigate (tot de `detect`-fps, hooguit 8) of van Home Assistant.
+- **Momentopname**: losse foto's, als geen van beide lukt of de knop uit staat.
+
+Een stream loopt alleen zolang je ernaar kijkt. Bij **Alle camera's** krijgen de tegels alleen de videostream.
+
 ## Ledpaneel
 
 Op **Huis** staan de ledtegels in de kamer waar het paneel in Home Assistant hangt (anders in het blok **Ledpaneel**): aan/uit, Tekst, Voetbal volgen, Darts volgen, Scorebord, Stop live en je eigen berichten. Elke tegel zet je net als een lamp op Vandaag met **+ Tegels** (groep Ledpaneel). Tik op Tekst (of houd een ledtegel ingedrukt) voor tekst, kleur, lopende tekst, score en je opgeslagen berichten. Het blok zet je uit in het tandwiel bij Blokken › Huis.
