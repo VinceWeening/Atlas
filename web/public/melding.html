@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atlas-melding</title>
+<!--
+  Het zwevende meldingsvenster van de Windows-app. De app laadt deze pagina in een doorzichtig venster dat altijd
+  bovenop ligt en geen focus pakt, en roept atlasMelding(melding) aan als er iets nieuws is. Klaar of Bekijk geeft
+  de pagina terug via het #-deel van het adres; de app kijkt daarnaar en verbergt het venster of opent Camera's.
+-->
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+  body {
+    font-family: Geist, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; color: #F4F6FA;
+    display: flex; align-items: flex-end; justify-content: flex-end; padding: 14px;
+    -webkit-user-select: none; user-select: none;
+  }
+  .kaart {
+    position: relative; width: 100%; border-radius: 24px; overflow: hidden;
+    border: 1px solid rgba(255,255,255,0.14);
+    background: linear-gradient(180deg, rgba(30,36,48,0.94) 0%, rgba(14,17,24,0.94) 100%);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.16), 0 18px 40px -12px rgba(0,0,0,0.7);
+    opacity: 0; transform: translateY(14px) scale(0.98);
+    transition: opacity 260ms cubic-bezier(.2,0,0,1), transform 420ms cubic-bezier(.05,.7,.1,1);
+  }
+  .kaart.in { opacity: 1; transform: none; }
+  .beeld { position: relative; aspect-ratio: 16 / 9; background: #0B0E14; }
+  .beeld img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+  .beeld img[hidden] { display: none; }
+  .live {
+    position: absolute; left: 12px; top: 12px; display: flex; align-items: center; gap: 6px;
+    padding: 4px 9px; border-radius: 999px; background: rgba(7,9,13,0.6);
+    font: 500 10px/1 "Geist Mono", ui-monospace, monospace; letter-spacing: 0.14em; text-transform: uppercase; color: #D6EDFF;
+  }
+  .live i { width: 6px; height: 6px; border-radius: 50%; background: #A8D8FF; }
+  .live[hidden] { display: none; }
+  .sluit {
+    position: absolute; right: 10px; top: 10px; width: 32px; height: 32px; border: 0; border-radius: 50%;
+    background: rgba(7,9,13,0.6); color: #F4F6FA; font-size: 18px; line-height: 1; cursor: pointer;
+  }
+  .tekst { padding: 14px 16px 16px; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; }
+  .lbl { grid-column: 1 / -1; margin: 0; font: 500 11px/1 "Geist Mono", ui-monospace, monospace; letter-spacing: 0.14em; text-transform: uppercase; color: rgba(168,216,255,0.85); }
+  h1 { margin: 2px 0 0; font-size: 17px; font-weight: 600; line-height: 1.25; }
+  p.sub { margin: 0; font-size: 13px; color: rgba(235,240,248,0.62); }
+  .bekijk {
+    grid-row: 2 / span 2; grid-column: 2; height: 40px; padding: 0 18px; border: 0; border-radius: 20px;
+    background: #A8D8FF; color: #07090D; font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+  }
+  button:focus-visible { outline: 2px solid #A8D8FF; outline-offset: 2px; }
+  .tijd { position: absolute; left: 0; bottom: 0; height: 2px; background: rgba(168,216,255,0.6); width: 100%; transform-origin: left; }
+  @media (prefers-reduced-motion: reduce) { .kaart { transition: opacity 200ms linear; transform: none; } }
+</style>
+</head>
+<body>
+<div class="kaart" id="kaart" role="alert" hidden>
+  <div class="beeld" id="beeldvak">
+    <img id="beeld" alt="">
+    <span class="live" id="live" hidden><i></i>Live</span>
+    <button class="sluit" id="sluit" type="button" aria-label="Melding sluiten">×</button>
+  </div>
+  <div class="tekst">
+    <p class="lbl" id="lbl">Camera</p>
+    <h1 id="titel"></h1>
+    <p class="sub" id="sub"></p>
+    <button class="bekijk" id="bekijk" type="button">Bekijk</button>
+  </div>
+  <div class="tijd" id="tijd"></div>
+</div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const kaart = $('kaart'), beeld = $('beeld'), live = $('live'), tijdbalk = $('tijd');
+  let einde = 0, resterend = 0, gepauzeerd = false, liveTimer = null, klok = null, camera = null;
+
+  // Laat de app weten wat er moet gebeuren. Een nieuw stukje achter # telt altijd als nieuw verzoek.
+  const meld = (wat) => { location.hash = `${wat}-${Date.now()}`; };
+
+  function stopLive() { clearInterval(liveTimer); liveTimer = null; live.hidden = true; }
+
+  // Na het beeld van de gebeurtenis elke seconde het huidige beeld van die camera, zolang de melding staat.
+  function startLive() {
+    stopLive();
+    if (!camera) return;
+    const adres = `/api/meldingen/camera/${encodeURIComponent(camera)}/beeld`;
+    let bezig = false;
+    liveTimer = setInterval(() => {
+      if (bezig) return;
+      bezig = true;
+      const nieuw = new Image();
+      nieuw.onload = () => { bezig = false; beeld.src = nieuw.src; beeld.hidden = false; live.hidden = false; };
+      nieuw.onerror = () => { bezig = false; };
+      nieuw.src = `${adres}?t=${Date.now()}`;
+    }, 1000);
+  }
+
+  function weg(wat = 'klaar') {
+    clearInterval(klok);
+    stopLive();
+    kaart.classList.remove('in');
+    setTimeout(() => { kaart.hidden = true; meld(wat); }, 260);
+  }
+
+  function tik() {
+    if (gepauzeerd) return;
+    const over = einde - Date.now();
+    tijdbalk.style.transform = `scaleX(${Math.max(0, over / resterend)})`;
+    if (over <= 0) weg();
+  }
+
+  window.atlasMelding = (m, opties = {}) => {
+    const duur = Math.max(4, Math.min(30, Number(opties.duur) || 10)) * 1000;
+    camera = typeof m.camera === 'string' ? m.camera : null;
+    $('lbl').textContent = camera ? camera.replace(/_/g, ' ') : 'Atlas';
+    $('titel').textContent = m.titel || 'Atlas';
+    $('sub').textContent = (opties.aantal > 1 ? `${m.tekst || ''} · ${opties.aantal} nieuwe gebeurtenissen` : m.tekst) || '';
+    $('beeldvak').hidden = !m.beeld && !camera;
+    beeld.hidden = true;
+    if (m.beeld) {
+      beeld.onload = () => { beeld.hidden = false; };
+      beeld.onerror = () => { beeld.hidden = true; };
+      beeld.src = m.beeld;
+    }
+    kaart.hidden = false;
+    requestAnimationFrame(() => kaart.classList.add('in'));
+    resterend = duur;
+    einde = Date.now() + duur;
+    gepauzeerd = false;
+    clearInterval(klok);
+    klok = setInterval(tik, 100);
+    const nu = einde;
+    setTimeout(() => { if (einde === nu && !kaart.hidden) startLive(); }, 1500);
+  };
+
+  // Met de muis erop blijft de melding staan; eraf telt hij opnieuw af.
+  kaart.addEventListener('mouseenter', () => { gepauzeerd = true; tijdbalk.style.transform = 'scaleX(1)'; });
+  kaart.addEventListener('mouseleave', () => { gepauzeerd = false; einde = Date.now() + resterend; });
+  $('sluit').addEventListener('click', () => weg('klaar'));
+  $('bekijk').addEventListener('click', () => weg('bekijk'));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') weg('klaar'); });
+  meld('klaar');
+</script>
+</body>
+</html>

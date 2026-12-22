@@ -499,7 +499,7 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
 
     sectie.append(
       schakelaarRij('Pop-ups in Atlas', m().popup, (aan) => bewaarM({ popup: aan }), 'Maximaal één tegelijk; de tijdlijn blijft beschikbaar als dit uit staat'),
-      schakelaarRij('Windows-meldingen', m().pc, (aan) => bewaarM({ pc: aan }), 'Via de geïnstalleerde Windows-app, ook als het venster dicht is'),
+      schakelaarRij('Zwevende melding op de pc', m().pc, (aan) => bewaarM({ pc: aan }), 'Kaart met camerabeeld rechtsonder over je scherm, via de Windows-app, ook als Atlas dicht is'),
       schakelaarRij('Op de telefoon', m().telefoon, (aan) => bewaarM({ telefoon: aan })),
       periodeRij('Stille uren', 'Geen meldingen; wat er was staat ’s ochtends in Vandaag gezien', m().stil, (p) => bewaarM({ stil: p })),
     );
