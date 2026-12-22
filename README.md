@@ -33,7 +33,7 @@ De pc-app bewaart geen inloggegevens. Hij opent alleen de pagina van de server. 
 
 Daarna start Atlas met Windows mee, stil in het systeemvak. Klik op het icoon om het venster te openen. Sluiten verstopt het venster; echt afsluiten gaat via het menu van het icoon. Daar kun je ook het server-adres wijzigen.
 
-Bijwerken gaat vanaf versie 0.3 in de app: tandwiel › Koppelingen › **Zoeken naar update**, of dezelfde regel in het systeemvak-menu. Na elke samengevoegde wijziging in `desktop/` zet GitHub Actions een uitgave klaar. De app haalt daar de nieuwste installer op, vergelijkt het controlegetal (SHA-256) van GitHub, installeert en opent opnieuw. De tests hiervan draai je met `cargo test` in `desktop/src-tauri`.
+Bijwerken gaat vanaf versie 0.3 in de app: tandwiel › Updates › **Zoeken naar update**, of dezelfde regel in het systeemvak-menu. Na elke samengevoegde wijziging in `desktop/` zet GitHub Actions een uitgave klaar. De app haalt daar de nieuwste installer op, vergelijkt het controlegetal (SHA-256) van GitHub, installeert en opent opnieuw. De tests hiervan draai je met `cargo test` in `desktop/src-tauri`.
 
 Het venster heeft geen Windows-rand. De knoppen voor minimaliseren, vergroten en sluiten staan in de kop van Atlas zelf; aan elk leeg stuk van die kop versleep je het venster en met dubbelklikken vergroot je het (`desktop/src-tauri/src/balk.js`). Rechtsklik op het icoon in het systeemvak opent een eigen menu (`desktop/start/menu.html`). Alle iconen maak je opnieuw met `python web/icoon/maak-iconen.py`.
 
@@ -208,12 +208,12 @@ Tandwiel › Koppelingen › **Wat Atlas vindt** laat per onderdeel zien of het 
 ## Thuis en weg, vertrekhulp en afval
 
 - **Thuis en weg** (tandwiel › Meldingen, staat uit): Atlas volgt de personen in Home Assistant. Gaat de laatste weg terwijl er lampen branden, dan krijg je op je telefoon één melding met de knop *Alles uit*. Atlas hoort die knop via de websocket van Home Assistant. Met *Camera's alleen als je weg bent* blijft je telefoon stil als er iemand thuis is (de pc meldt altijd).
-- **Vertrekhulp**: voor je volgende afspraak met een locatie rekent Atlas terug met de reistijd uit tandwiel › Data (een vaste tijd, of per plek zoals `Xafax = 25`). De regen komt van Buienradar voor Heiloo (andere plek: `ATLAS_LAT` en `ATLAS_LON`).
+- **Vertrekhulp**: voor je volgende afspraak met een locatie rekent Atlas terug met de reistijd uit tandwiel › Agenda en mail (een vaste tijd, of per plek zoals `Xafax = 25`). De regen komt van Buienradar voor Heiloo (andere plek: `ATLAS_LAT` en `ATLAS_LON`).
 - **Afvalkalender**: installeer in Home Assistant de integratie *Afvalwijzer* (kies HVC voor Heiloo) of *Waste Collection Schedule*. Atlas vindt de sensoren zelf en zet de ophaaldagen van vandaag tot overmorgen bij Belangrijk; 's avonds staat erbij wat er morgen aan de straat moet.
 
 ## Het tandwiel
 
-Het tandwiel heeft tabbladen: Scherm, Data, Meldingen, Knoppen en Koppelingen.
+Het tandwiel heeft de onderdelen Algemeen, Onderdelen, Agenda en mail, Meldingen, Spraak en AI, Koppelingen en Updates. Bij Algemeen staat **Donker in de avond**: standaard is Atlas van 22:00 tot 07:00 donker, per apparaat in te stellen.
 
 - **Blokken**: zet elk blok aan of uit, ook het huis. Staat het huis uit, dan gaat het naar de achtergrond; met de knop "Huis" bovenin haal je het weer naar voren.
 - **Startscherm**: kies per apparaat Vandaag, Huis, Camera's of Media. Standaard is dat Vandaag; een oude keuze voor Thuis of Overzicht opent ook op Vandaag.

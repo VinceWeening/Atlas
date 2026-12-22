@@ -760,8 +760,9 @@ body { font-family: var(--sans); color: var(--g-tekst); background: var(--grond)
   .g-app .camera-opties { max-height: none; overflow: visible; }
   .g-app #camera-groot-beeld, .g-app #opname video { max-height: calc(100dvh - 112px); object-fit: contain; }
   .g-app .opdracht-gesprek { max-height: none; }
-  html:has(.g-app dialog[open]) { overflow: hidden; }
 }
+/* Achter een open venster blijft de pagina stil staan. */
+html:has(.g-app dialog[open]) { overflow: hidden; }
 .g-app .opdracht-kop { padding: 12px 16px; }
 .g-app .lbl { font-family: var(--sans); font-size: 12px; font-weight: 650; letter-spacing: 0.06em; color: var(--g-tekst-2); }
 .g-app .knop {
@@ -998,3 +999,68 @@ body { font-family: var(--sans); color: var(--g-tekst); background: var(--grond)
 @media (max-width: 760px) { #led-regel { display: none; } }
 .g-led-weg { min-width: 44px; justify-content: center; }
 .g-led-onder { justify-content: flex-start; }
+
+/* ------------------------------------------------------------------------------------------------------------ */
+/* Schuifbalken: op elke ondergrond zichtbaar, en die van de pagina zweeft over de lucht heen (schuifbalk.ts). */
+
+:root { --schuif: rgba(255, 255, 255, 0.26); --schuif-hover: rgba(255, 255, 255, 0.46); }
+:root[data-thema="licht"] { --schuif: rgba(28, 28, 30, 0.24); --schuif-hover: rgba(28, 28, 30, 0.42); }
+.g-app *, .g-app { scrollbar-color: var(--schuif) transparent; }
+html.eigen-schuifbalk { scrollbar-width: none; }
+html.eigen-schuifbalk::-webkit-scrollbar { display: none; }
+.g-schuifbalk {
+  position: fixed; top: 0; right: 0; z-index: 30; width: 14px;
+  opacity: 0; transition: opacity 300ms ease-out; touch-action: none;
+}
+.g-schuifbalk::before {
+  content: ''; position: absolute; inset: 0 4px 0 auto; width: 5px; border-radius: 999px;
+  background: var(--schuif); transition: width 140ms ease-out, background-color 140ms ease-out;
+}
+.g-schuifbalk.zichtbaar { opacity: 1; transition-duration: 100ms; }
+.g-schuifbalk:is(:hover, .sleept)::before { width: 8px; background: var(--schuif-hover); }
+.g-schuifbalk[hidden] { display: none; }
+
+/* ------------------------------------------------------------------------------------------------------------ */
+/* Instellingen: links de onderdelen, rechts één kaart per onderwerp. Alleen de rechterkant schuift. */
+
+.g-app .inst-tabs { gap: 2px; padding: 0; background: none; border-radius: 0; }
+.g-app .inst-indeling .inst-tab { display: flex; flex: none; align-items: center; gap: 12px; padding-inline: 12px; font-size: 14px; }
+.g-app .inst-tab svg { flex: none; width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.g-app .inst-tab[aria-selected="true"] { font-weight: 600; }
+.g-app .inst-tab:not([aria-selected="true"]):hover { background: var(--vlak-1); }
+.g-app .inst-nieuw::after { content: ''; width: 8px; height: 8px; margin-left: auto; border-radius: 50%; background: var(--g-lamp); }
+.g-app #instellingen .inst-sectie { gap: 10px; margin: 0; padding: 18px 20px; border-radius: 18px; background: var(--vlak-1); }
+.g-app #instellingen .inst-paneel > * + * { margin-top: 14px; }
+.g-app .inst-titel { margin: 0; font-size: 16px; font-weight: 650; }
+.g-app .inst-titel + p { margin-top: -6px; }
+.g-app .inst-sectie p { margin-bottom: 0; }
+.g-app .inst-sectie p:empty { display: none; }
+.g-app #instellingen .lamp { min-height: 56px; padding: 6px 0; border-color: var(--rand); }
+.g-app #instellingen .lamp-info { font-size: 15px; }
+.g-app #instellingen .lamp-info small { font-size: 13px; line-height: 1.35; }
+.g-app #instellingen .lamp.periode { row-gap: 6px; padding-bottom: 12px; }
+.g-app #instellingen .lamp.periode:has(.schakelaar[aria-checked="false"]) { padding-bottom: 6px; }
+.g-app #instellingen .lamp.periode:has(.schakelaar[aria-checked="false"]) .inst-tijden { display: none; }
+.g-app #instellingen .lamp.periode > .lamp-info { flex: 1 1 0; }
+.g-app #instellingen .lamp:not(.periode) > .lamp-info { flex: 1 1 auto; }
+.g-app #instellingen .lamp:not(.periode) > .inst-tijden { flex: none; }
+.g-app #instellingen .tijd-veld { flex: 0 0 auto; color-scheme: inherit; }
+.g-app #instellingen .inst-kop:last-child { display: none; }
+.g-app #instellingen .inst-details { margin: 0; padding: 0; border: 0; border-top: 1px solid var(--rand); border-radius: 0; }
+.g-app #instellingen .inst-details[open] { padding-bottom: 10px; }
+.g-app #instellingen .inst-details summary { display: flex; align-items: center; justify-content: space-between; min-height: 52px; padding: 0; font-size: 15px; font-weight: 600; list-style: none; }
+.g-app #instellingen .inst-details summary::-webkit-details-marker { display: none; }
+.g-app #instellingen .inst-details summary::after { content: ''; width: 7px; height: 7px; margin-right: 4px; border: solid var(--g-tekst-2); border-width: 0 1.8px 1.8px 0; transform: rotate(45deg); transition: transform 160ms ease-out; }
+.g-app #instellingen .inst-details[open] > summary::after { transform: rotate(-135deg); }
+.g-app #instellingen .inst-raster { grid-template-columns: minmax(0, 1fr); margin: 0; }
+.g-app #instellingen .inst-raster .lamp:last-child { border-bottom: 0; }
+.g-app #instellingen .status-lijst { margin: 0; }
+
+@media (min-width: 761px) {
+  .g-app #instellingen { width: min(940px, calc(100vw - 48px)); height: min(760px, calc(100dvh - 64px)); max-height: none; overflow: hidden; }
+  .g-app #instellingen > .paneel { display: flex; flex-direction: column; gap: 16px; height: 100%; min-height: 0; box-sizing: border-box; padding: 20px 8px 0 24px; }
+  .g-app #instellingen .inst-venster-kop { flex: none; padding-right: 12px; }
+  .g-app #instellingen-inhoud { flex: 1; min-height: 0; }
+  .g-app .inst-indeling { grid-template-columns: 196px minmax(0, 1fr); gap: 24px; height: 100%; }
+  .g-app .inst-indeling .inst-paneel { max-height: none; height: 100%; box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 0 8px 24px 0; }
+}
