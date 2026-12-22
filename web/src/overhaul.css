@@ -207,7 +207,7 @@ button:not(:disabled), summary { cursor: pointer; }
 .camera-hoofd > .kop { padding: 18px 22px; }
 .camera-hoofd .kamer-naam { font-size: 20px; }
 .camera-hoofd-beeld { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 16/9; max-height: max(220px, calc(100dvh - 390px)); padding: 0; background: var(--background); border: 0; border-radius: 0; }
-.camera-hoofd-beeld img { display: block; width: 100%; height: 100%; max-height: inherit; min-height: 0; object-fit: contain; }
+.camera-hoofd-beeld :is(img, video) { display: block; width: 100%; height: 100%; max-height: inherit; min-height: 0; object-fit: contain; }
 .camera-hoofd > .camera-beeld-status { padding: 12px 22px; }
 .camera-keuzes { display: flex; flex-direction: column; gap: 10px; }
 .camera-keuze { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 100%; min-height: 86px; padding: 18px 20px; border-radius: 10px; border: 1px solid var(--glass-edge); background: var(--glass); color: var(--foreground); text-align: left; transition: background 180ms, border-color 180ms; }
@@ -318,7 +318,7 @@ button:not(:disabled), summary { cursor: pointer; }
   .camera-console { grid-template-columns: minmax(0,1fr); }
   .camera-keuzes { display: grid; grid-template-columns: repeat(auto-fit,minmax(130px,1fr)); }
   .camera-keuze { min-height: 70px; padding: 12px; }
-  .camera-hoofd-beeld img { max-height: none; }
+  .camera-hoofd-beeld :is(img, video) { max-height: none; }
   .camera-hoofd-beeld { max-height: none; }
   .camera-hoofd > .kop { padding: 14px; }
   .camera-hoofd > .camera-beeld-status { padding: 10px 14px; }
@@ -331,3 +331,6 @@ button:not(:disabled), summary { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   .app *, .app *::before, .app *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* Een verborgen foto of video mag de plek niet innemen. */
+:is(.camera-hoofd-beeld, .camera-tegel-beeld, .camera-groot-vak) :is(img, video)[hidden] { display: none; }

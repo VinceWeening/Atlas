@@ -660,6 +660,14 @@ export class HomeAssistant {
     return { type: antwoord.headers.get('content-type') ?? 'image/jpeg', data: Buffer.from(await antwoord.arrayBuffer()) };
   }
 
+  /** De doorlopende MJPEG-stream van Home Assistant; het signaal breekt hem af als de kijker weg is. */
+  cameraStream(entiteit: string, signaal: AbortSignal) {
+    return fetch(`${this.instellingen.url}/api/camera_proxy_stream/${entiteit}`, {
+      headers: { authorization: `Bearer ${this.instellingen.token}` },
+      signal: signaal,
+    });
+  }
+
   /** Telefoons met de Home Assistant-app: dat zijn de notify-diensten die met mobile_app_ beginnen. */
   async toestellen(): Promise<Toestel[]> {
     const diensten = (await (await this.vraag('/api/services')).json()) as { domain: string; services: Record<string, unknown> }[];

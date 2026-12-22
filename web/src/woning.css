@@ -58,7 +58,7 @@
 .camera-multiview { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px; }
 .app .camera-multiview .camera-overzicht-tegel { display: grid; grid-template-rows: auto 1fr auto; gap: 8px; padding: 14px; text-align: left; color: inherit; }
 .camera-tegel-beeld { width: 100%; aspect-ratio: 16/9; border-radius: 11px; overflow: hidden; background: var(--background); }
-.camera-tegel-beeld img { width: 100%; height: 100%; object-fit: contain; }
+.camera-tegel-beeld :is(img, video) { width: 100%; height: 100%; object-fit: contain; }
 #camera-archief { display: grid; gap: 16px; }
 .camera-archief-filter { display: flex; align-items: center; gap: 12px; }
 .camera-archief-filter select { width: auto; min-height: 44px; }
