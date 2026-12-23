@@ -2,7 +2,7 @@
 // gebeuren en doet dat met een klein, vast setje gereedschap: een gewone Atlas-opdracht (lampen, schakelaars, scènes),
 // een film of serie zoeken, iets afspelen op de tv en een tv-app openen. Meer kan het niet: sloten, alarm, camera's en
 // verwarming zitten er bewust niet bij, en aanvragen in Seerr doet het nooit zelf. Uit te zetten in het tandwiel
-// (Spraak en AI › Atlas mag zelf dingen doen). Zonder Claude valt Atlas terug op de vaste zinnen en de gewone AI.
+// (Spraak en AI › Atlas mag zelf dingen doen). Zonder AI valt Atlas terug op de vaste zinnen en de gewone AI.
 
 import Anthropic from '@anthropic-ai/sdk';
 
@@ -21,12 +21,16 @@ export type Gereedschap = {
   namen: () => Promise<{ ruimtes: string[]; apparaten: string[]; scenes: string[] }>;
 };
 
-export type Gehandeld = { tekst: string; gedaan: boolean; ai: true; bron: 'claude' };
+export type Gehandeld = { tekst: string; gedaan: boolean; ai: true; bron: 'claude' | 'lokaal' };
 
 const sleutel = process.env.ANTHROPIC_API_KEY?.trim() || null;
 const model = process.env.ANTHROPIC_MODEL?.trim() || 'claude-opus-5-5';
 const claude = sleutel ? new Anthropic({ apiKey: sleutel, maxRetries: 1 }) : null;
-export const kanHandelen = () => !!claude;
+// Lokale AI (Ollama) kan het ook, als het model met gereedschap overweg kan (bijvoorbeeld qwen3:8b op een pc met een
+// NVIDIA-kaart). Die gaat dan voor: gratis en het blijft thuis. Lukt het lokaal niet, dan Claude als dat mag.
+const ollama = process.env.OLLAMA_URL?.trim().replace(/\/+$/, '') || null;
+const ollamaModel = process.env.OLLAMA_HANDEL_MODEL?.trim() || process.env.OLLAMA_MODEL?.trim() || 'qwen2.5:3b';
+export const kanHandelen = (cloud = true) => !!ollama || (cloud && !!claude);
 
 const MAX_RONDES = 6;
 
@@ -80,8 +84,8 @@ async function voerToolUit(g: Gereedschap, naam: string, invoer: Record<string, 
  * Laat Claude een zin afhandelen met het gereedschap hierboven. null als Claude er niet is of niet antwoordde; dan doet
  * Atlas wat het anders ook zou doen.
  */
-export async function handel(zin: string, g: Gereedschap, opties: { gesproken: boolean; overMij: string; gesprek: { vraag: string; antwoord: string }[] }): Promise<Gehandeld | null> {
-  if (!claude) return null;
+export async function handel(zin: string, g: Gereedschap, opties: { gesproken: boolean; overMij: string; gesprek: { vraag: string; antwoord: string }[]; cloud?: boolean }): Promise<Gehandeld | null> {
+  if (!claude && !ollama) return null;
   const [weet, namen] = await Promise.all([g.weet().catch(() => ''), g.namen().catch(() => ({ ruimtes: [], apparaten: [], scenes: [] }))]);
   const systeem = [
     'Je bent Atlas, de assistent van Vince, thuis in Heiloo. Je spreekt Nederlands, kort en vriendelijk, zoals een slimme huisgenoot.',
@@ -102,6 +106,11 @@ export async function handel(zin: string, g: Gereedschap, opties: { gesproken: b
     'Wat Atlas nu weet:',
     weet,
   ].join('\n');
+  if (ollama && (await ollamaWakker())) {
+    const lokaal = await handelLokaal(systeem, zin, g, opties);
+    if (lokaal) return lokaal;
+  }
+  if (!claude || opties.cloud === false) return null;
   const berichten: Anthropic.Beta.BetaMessageParam[] = [
     ...opties.gesprek.slice(-4).flatMap((b): Anthropic.Beta.BetaMessageParam[] => [
       { role: 'user', content: b.vraag },
@@ -140,6 +149,65 @@ export async function handel(zin: string, g: Gereedschap, opties: { gesproken: b
     return { tekst: gedaan ? 'Gedaan.' : 'Dat lukte me niet in een paar stappen.', gedaan, ai: true, bron: 'claude' };
   } catch {
     return gedaan ? { tekst: 'Gedaan, maar ik kon het niet afronden.', gedaan, ai: true, bron: 'claude' } : null;
+  }
+}
+
+// Staat de pc met de lokale AI uit of slaapt hij, dan niet een minuut wachten maar meteen door naar Claude. De uitkomst
+// geldt dertig seconden.
+let wakker: { ok: boolean; tijd: number } = { ok: false, tijd: 0 };
+async function ollamaWakker() {
+  if (Date.now() - wakker.tijd < 30_000) return wakker.ok;
+  let ok = false;
+  try {
+    ok = (await fetch(`${ollama}/api/version`, { signal: AbortSignal.timeout(1500) })).ok;
+  } catch {
+    ok = false;
+  }
+  wakker = { ok, tijd: Date.now() };
+  return ok;
+}
+
+type OllamaBericht = { role: 'system' | 'user' | 'assistant' | 'tool'; content: string; tool_calls?: { function: { name: string; arguments: Record<string, unknown> } }[]; tool_name?: string };
+
+/** Dezelfde aanpak met de lokale AI. null als Ollama niet bereikbaar is of niets zinnigs teruggeeft. */
+async function handelLokaal(systeem: string, zin: string, g: Gereedschap, opties: { gesproken: boolean; gesprek: { vraag: string; antwoord: string }[] }): Promise<Gehandeld | null> {
+  const lijst = tools(g).map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.input_schema } }));
+  const berichten: OllamaBericht[] = [
+    { role: 'system', content: systeem },
+    ...opties.gesprek.slice(-4).flatMap((b): OllamaBericht[] => [
+      { role: 'user', content: b.vraag },
+      { role: 'assistant', content: b.antwoord },
+    ]),
+    { role: 'user', content: zin },
+  ];
+  let gedaan = false;
+  try {
+    for (let ronde = 0; ronde < MAX_RONDES; ronde++) {
+      const antwoord = await fetch(`${ollama}/api/chat`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ model: ollamaModel, stream: false, think: false, keep_alive: '30m', options: { temperature: 0.2, num_ctx: 8192 }, messages: berichten, tools: lijst }),
+        signal: AbortSignal.timeout(60_000),
+      });
+      if (!antwoord.ok) return null;
+      const bericht = ((await antwoord.json()) as { message?: OllamaBericht }).message;
+      if (!bericht) return null;
+      const oproepen = bericht.tool_calls ?? [];
+      if (!oproepen.length) {
+        const tekst = bericht.content.replace(/<think>[\s\S]*?<\/think>/g, '').replace(/\*\*|__|[#`]/g, '').trim();
+        if (!tekst) return null;
+        return { tekst: opties.gesproken ? tekst.replace(/\s+/g, ' ') : tekst, gedaan, ai: true, bron: 'lokaal' };
+      }
+      berichten.push({ role: 'assistant', content: bericht.content ?? '', tool_calls: oproepen });
+      for (const o of oproepen) {
+        const u = await voerToolUit(g, o.function.name, o.function.arguments ?? {});
+        gedaan ||= u.gedaan;
+        berichten.push({ role: 'tool', tool_name: o.function.name, content: u.fout ? `Fout: ${u.tekst}` : u.tekst });
+      }
+    }
+    return gedaan ? { tekst: 'Gedaan.', gedaan, ai: true, bron: 'lokaal' } : null;
+  } catch {
+    return gedaan ? { tekst: 'Gedaan, maar ik kon het niet afronden.', gedaan, ai: true, bron: 'lokaal' } : null;
   }
 }
 

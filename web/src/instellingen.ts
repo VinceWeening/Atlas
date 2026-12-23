@@ -434,7 +434,7 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
     assistent.append(
       schakelaarRij('Vragen beantwoorden', lokaalA.vragen, (aan) => bewaarA({ vragen: aan }), 'Over je dag, je huis en algemene dingen'),
       schakelaarRij('Claude via internet', lokaalA.cloud, (aan) => bewaarA({ cloud: aan }), 'Slimmer en actueel. Je agenda, mailonderwerpen en huis gaan dan mee naar Anthropic'),
-      schakelaarRij('Atlas mag zelf dingen doen', lokaalA.handelen !== false, (aan) => bewaarA({ handelen: aan }), 'Via Claude: films op de tv zetten, tv-apps, lampen en scènes. Nooit sloten of alarm'),
+      schakelaarRij('Atlas mag zelf dingen doen', lokaalA.handelen !== false, (aan) => bewaarA({ handelen: aan }), 'Films op de tv zetten, tv-apps, lampen en scènes. Met de lokale AI of Claude. Nooit sloten of alarm'),
       schakelaarRij('Antwoorden hardop', lokaalA.hardop, (aan) => bewaarA({ hardop: aan }), 'Alleen als je iets zei, niet als je typte'),
     );
     // Hey Atlas geldt per apparaat: de pc mag luisteren, de telefoon niet vanzelf ook.

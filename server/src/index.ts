@@ -681,7 +681,7 @@ app.post<{ Body: { tekst?: unknown; gesproken?: unknown; gesprek?: unknown } }>(
       bedien: (id, aan) => huis.bedien(id, aan),
       scene: (id) => huis.scene(id),
       hulp: aiAan(a.cloud) ? (zin, namen) => herschrijf(zin, namen, a.cloud) : undefined,
-      handel: a.cloud && a.handelen && kanHandelen() ? (zin) => handel(zin, gereedschap(), { gesproken: gesproken === true, overMij: a.overMij, gesprek }) : undefined,
+      handel: a.handelen && kanHandelen(a.cloud) ? (zin) => handel(zin, gereedschap(), { gesproken: gesproken === true, overMij: a.overMij, gesprek, cloud: a.cloud }) : undefined,
       vraag: aiAan(a.cloud) && a.vragen ? async (zin) => beantwoord(zin, await watAtlasWeet(), { gesproken: gesproken === true, gesprek, overMij: a.overMij, cloud: a.cloud }) : undefined,
       gesprek: gesprek.length > 0,
     });
