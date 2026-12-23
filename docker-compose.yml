@@ -37,7 +37,7 @@ services:
       LED_URL: ""
       LED_KEY: ""
       # Spraak en lokale AI (zie README): installeer eerst docker-compose.ai.yml als tweede app, en vul dan in:
-      #   WHISPER_URL: "http://host.docker.internal:8000"
+      #   WHISPER_URL: "http://host.docker.internal:8002"
       #   OLLAMA_URL: "http://host.docker.internal:11434"
       # Leeg = spraak via de browser (niet in de Windows-app) en alleen de vaste zinnen in de opdrachtbalk.
       WHISPER_URL: ""

@@ -13,6 +13,8 @@
   window.atlasApp = {
     zoekUpdate: () => window.__TAURI_INTERNALS__.invoke('update_zoek'),
     installeerUpdate: () => window.__TAURI_INTERNALS__.invoke('update_installeer'),
+    // De luisterbol over het scherm na "Hey Atlas", als Atlas zelf niet vooraan staat.
+    luisterbol: (staat, tekst, vraag) => window.__TAURI_INTERNALS__.invoke('luisterbol', { staat, tekst, vraag }),
   };
   const STROOK = 32; // hoogte van de sleepstrook op pagina's zonder Atlas-kop
   const KLIKBAAR = 'a, button, input, select, textarea, label, summary, video, [role="button"], [role="tab"], [role="slider"], [contenteditable="true"]';

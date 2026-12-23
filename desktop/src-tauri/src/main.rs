@@ -16,6 +16,48 @@ use std::sync::{
 };
 use std::time::Duration;
 
+// De microfoon werkt in WebView2 alleen op een "veilige" pagina (https of localhost). De Atlas-server staat thuis vaak
+// op gewoon http (bijvoorbeeld http://zimaos:8790 via Tailscale); dat adres geven we daarom zelf door als veilig. Het
+// adres komt uit veilig-adres.txt, dat de app schrijft zodra hij met een http-server verbonden is. Alle vensters
+// moeten dezelfde instellingen krijgen, anders weigert WebView2 ze.
+const VEILIG_BESTAND: &str = "veilig-adres.txt";
+static BROWSER: OnceLock<(String, Option<String>)> = OnceLock::new();
+
+fn veilig_pad(app: &AppHandle) -> Option<std::path::PathBuf> {
+    app.path().app_config_dir().ok().map(|d| d.join(VEILIG_BESTAND))
+}
+
+fn browser_args(app: &AppHandle) -> &'static str {
+    &BROWSER
+        .get_or_init(|| {
+            let adres = veilig_pad(app)
+                .and_then(|p| std::fs::read_to_string(p).ok())
+                .map(|t| t.trim().to_string())
+                .filter(|t| t.starts_with("http://") && !t.contains([' ', ',', '"']));
+            let mut args = String::from("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection");
+            if let Some(a) = &adres {
+                args.push_str(&format!(" --unsafely-treat-insecure-origin-as-secure={}", a));
+            }
+            (args, adres)
+        })
+        .0
+}
+
+// Verbonden met een http-server die nog niet als veilig geldt: onthouden en Atlas één keer opnieuw starten.
+fn onthoud_veilig(app: &AppHandle, oorsprong: &str) {
+    let huidig = BROWSER.get().and_then(|b| b.1.as_deref());
+    if !oorsprong.starts_with("http://") || huidig == Some(oorsprong) {
+        return;
+    }
+    let Some(pad) = veilig_pad(app) else { return };
+    if let Some(map) = pad.parent() {
+        let _ = std::fs::create_dir_all(map);
+    }
+    if std::fs::write(&pad, oorsprong).is_ok() {
+        app.restart();
+    }
+}
+
 // Bij autostart opent Atlas stil in het systeemvak.
 const VERBORGEN: &str = "--verborgen";
 
@@ -44,6 +86,7 @@ const HOOGTE: f64 = 330.0;
 fn maak_zwevend(app: &AppHandle) -> Option<WebviewWindow> {
     WebviewWindowBuilder::new(app, ZWEVEND, WebviewUrl::App("melding.html".into()))
         .title("Atlas-melding")
+        .additional_browser_args(browser_args(app))
         .inner_size(BREEDTE, HOOGTE)
         .resizable(false)
         .decorations(false)
@@ -66,6 +109,7 @@ const MENU_HOOGTE: f64 = 360.0;
 fn maak_menu(app: &AppHandle) -> Option<WebviewWindow> {
     WebviewWindowBuilder::new(app, MENU, WebviewUrl::App("menu.html".into()))
         .title("Atlas-menu")
+        .additional_browser_args(browser_args(app))
         .inner_size(MENU_BREEDTE, MENU_HOOGTE)
         .resizable(false)
         .decorations(false)
@@ -161,6 +205,74 @@ fn toon_zwevend(venster: &WebviewWindow) {
     let _ = venster.show();
 }
 
+// De luisterbol na "Hey Atlas": net als de melding een doorzichtig venster bovenop zonder focus, maar onderin het
+// midden, en klikken gaan er dwars doorheen. De pagina van de server vertelt via luisterbol() wat er gebeurt.
+const BOL: &str = "luisterbol";
+const BOL_BREEDTE: f64 = 560.0;
+const BOL_HOOGTE: f64 = 150.0;
+
+fn maak_luisterbol(app: &AppHandle) -> Option<WebviewWindow> {
+    let bol = WebviewWindowBuilder::new(app, BOL, WebviewUrl::App("luister.html".into()))
+        .title("Atlas luistert")
+        .additional_browser_args(browser_args(app))
+        .inner_size(BOL_BREEDTE, BOL_HOOGTE)
+        .resizable(false)
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .focused(false)
+        .focusable(false)
+        .visible(false)
+        .build()
+        .ok()?;
+    let _ = bol.set_ignore_cursor_events(true);
+    Some(bol)
+}
+
+fn zet_onder_midden(venster: &WebviewWindow) {
+    let scherm = venster.primary_monitor().ok().flatten().or_else(|| venster.current_monitor().ok().flatten());
+    let Some(scherm) = scherm else { return };
+    let vlak = scherm.work_area();
+    let schaal = scherm.scale_factor();
+    let b = (BOL_BREEDTE * schaal) as i32;
+    let h = (BOL_HOOGTE * schaal) as i32;
+    let x = vlak.position.x + (vlak.size.width as i32 - b) / 2;
+    let y = vlak.position.y + vlak.size.height as i32 - h - (24.0 * schaal) as i32;
+    let _ = venster.set_position(PhysicalPosition::new(x, y));
+}
+
+#[tauri::command]
+fn luisterbol(app: AppHandle, venster: WebviewWindow, staat: String, tekst: String, vraag: String) {
+    if venster.label() != "main" {
+        return;
+    }
+    // Het venster bestaat al vanaf het starten; een venster maken binnen een opdracht loopt op Windows vast.
+    let Some(bol) = app.get_webview_window(BOL) else { return };
+    let tekens = |t: &str| serde_json::Value::from(t.chars().take(400).collect::<String>());
+    let _ = bol.eval(format!("window.atlasBol && window.atlasBol({}, {}, {})", tekens(&staat), tekens(&tekst), tekens(&vraag)));
+    if staat == "weg" {
+        return;
+    }
+    zet_onder_midden(&bol);
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            SetWindowPos, ShowWindow, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_SHOWNOACTIVATE,
+        };
+        if let Ok(hwnd) = bol.hwnd() {
+            let hwnd = hwnd.0 as windows_sys::Win32::Foundation::HWND;
+            unsafe {
+                ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+                SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
+            }
+            return;
+        }
+    }
+    let _ = bol.show();
+}
+
 // De cookies van het hoofdvenster, zodat de app ook langs de Cloudflare-inlog van atlas.poulekings.nl komt.
 fn cookies(venster: &WebviewWindow, url: &Url) -> Option<String> {
     let lijst = venster.cookies_for_url(url.clone()).ok()?;
@@ -224,6 +336,7 @@ fn meldingen(app: AppHandle) {
         let mut laatste: Option<u64> = None;
         let mut wacht: Option<(serde_json::Value, usize)> = None;
         let mut gezien_hash = String::new();
+        let mut bol_hash = String::new();
         let mut tel: u32 = 0;
         loop {
             std::thread::sleep(Duration::from_millis(250));
@@ -236,6 +349,7 @@ fn meldingen(app: AppHandle) {
                 continue;
             }
             let oorsprong = url.origin().ascii_serialization();
+            onthoud_veilig(&app, &oorsprong);
             let zwevend = app.get_webview_window(ZWEVEND);
 
             // De kaart geeft via het #-deel van zijn adres door of hij klaar is of dat je op Bekijk drukte.
@@ -252,6 +366,17 @@ fn meldingen(app: AppHandle) {
                         if hash.starts_with("bekijk") {
                             open_cameras(&app);
                         }
+                    }
+                }
+            }
+
+            // De luisterbol meldt #weg als hij klaar is; dan het venster verbergen.
+            if let Some(bol) = app.get_webview_window(BOL) {
+                if let Ok(nu) = bol.url() {
+                    let hash = nu.fragment().unwrap_or("").to_string();
+                    if hash.starts_with("weg") && hash != bol_hash {
+                        bol_hash = hash;
+                        let _ = bol.hide();
                     }
                 }
             }
@@ -311,7 +436,7 @@ fn main() {
             MacosLauncher::LaunchAgent,
             Some(vec![VERBORGEN]),
         ))
-        .invoke_handler(tauri::generate_handler![menu_keuze, update::update_zoek, update::update_installeer])
+        .invoke_handler(tauri::generate_handler![menu_keuze, luisterbol, update::update_zoek, update::update_installeer])
         .setup(|app| {
             let autostart = app.autolaunch();
             if !autostart.is_enabled().unwrap_or(false) {
@@ -323,7 +448,13 @@ fn main() {
             let instelling = app.config().app.windows[0].clone();
             WebviewWindowBuilder::from_config(app.handle(), &instelling)?
                 .visible(!verborgen)
+                .additional_browser_args(browser_args(app.handle()))
                 .initialization_script(include_str!("balk.js"))
+                // De microfoon mag, voor de spraakbol en "Hey Atlas". Zonder dit weigert WebView2 hem soms zonder te vragen.
+                .on_permission_request(|_, soort| match soort {
+                    tauri::webview::PermissionKind::Microphone => tauri::webview::PermissionResponse::Allow,
+                    _ => tauri::webview::PermissionResponse::Default,
+                })
                 .build()?;
 
             let mut systeemvak = TrayIconBuilder::new()
@@ -357,6 +488,7 @@ fn main() {
             systeemvak.build(app)?;
 
             maak_zwevend(app.handle());
+            maak_luisterbol(app.handle());
             meldingen(app.handle().clone());
             Ok(())
         })
