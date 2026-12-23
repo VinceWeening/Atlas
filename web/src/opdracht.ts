@@ -36,11 +36,21 @@ type Herkenning = {
   onerror: ((e: { error: string }) => void) | null;
   onend: (() => void) | null;
 };
-const HerkenningKlasse = ((window as unknown as Record<string, unknown>).SpeechRecognition ??
-  (window as unknown as Record<string, unknown>).webkitSpeechRecognition) as (new () => Herkenning) | undefined;
+// In de Windows-app (WebView2) bestaat de spraakherkenning van de browser wel, maar hij werkt er niet: hij weigert altijd,
+// alsof de microfoon niet mag. Daar dus alleen spraak via de eigen Whisper-server.
+const inWindowsApp = '__TAURI_INTERNALS__' in window;
+const HerkenningKlasse = inWindowsApp
+  ? undefined
+  : (((window as unknown as Record<string, unknown>).SpeechRecognition ??
+      (window as unknown as Record<string, unknown>).webkitSpeechRecognition) as (new () => Herkenning) | undefined);
 const kanOpnemen = !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined';
 /** Of spreken kan: met de spraakherkenning van de browser, of met een opname voor de eigen Whisper-server. */
 export const kanSpraak = !!HerkenningKlasse || kanOpnemen;
+
+import { zonderWekwoord } from './wekwoord-logica';
+
+/** Hoe het gaat na "Hey Atlas", voor de luisterbol over het scherm als Atlas zelf niet vooraan staat. */
+export type BolStaat = 'luistert' | 'denkt' | 'antwoord' | 'fout' | 'weg';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -175,9 +185,9 @@ export function startOpdracht(opties: Opties) {
     speechSynthesis.speak(zin);
   }
 
-  async function verstuur(tekst: string, gesproken: boolean) {
+  async function verstuur(tekst: string, gesproken: boolean): Promise<(Antwoord & { mislukt?: boolean }) | null> {
     tekst = tekst.trim();
-    if (!tekst || bezig) return;
+    if (!tekst || bezig) return null;
     bezig = true;
     venster.setAttribute('aria-busy', 'true');
     geschiedenis.unshift(tekst);
@@ -219,8 +229,11 @@ export function startOpdracht(opties: Opties) {
         opties.naarScherm(data.scherm);
         setTimeout(sluit, 350);
       }
+      return data;
     } catch (fout) {
-      zeg(fout instanceof Error ? fout.message : 'Dat lukte niet', 'fout');
+      const tekst = fout instanceof Error ? fout.message : 'Dat lukte niet';
+      zeg(tekst, 'fout');
+      return { tekst, gedaan: false, mislukt: true };
     } finally {
       clearTimeout(denkt);
       bezig = false;
@@ -308,7 +321,7 @@ export function startOpdracht(opties: Opties) {
       return;
     }
     if (!HerkenningKlasse) {
-      zeg('Spraak werkt in deze app nog niet. Typ je opdracht.', 'gewoon');
+      zeg(inWindowsApp ? 'Spraak in de Windows-app gaat via je eigen spraakserver (Whisper). Die staat nog niet aan.' : 'Spraak werkt in deze app nog niet. Typ je opdracht.', 'gewoon');
       return;
     }
     if (luistert) {
@@ -382,5 +395,48 @@ export function startOpdracht(opties: Opties) {
     }
   });
 
-  return { open };
+  /** Na "Hey Atlas": de opname naar Whisper, de zin uitvoeren en laten zien, in het venster of in de luisterbol. */
+  async function naWekwoord(wav: Blob, bol: (staat: BolStaat, tekst?: string, vraag?: string) => void) {
+    const vooraan = document.visibilityState === 'visible' && document.hasFocus();
+    if (!serverSpraak) {
+      // Zonder eigen Whisper-server alleen met de spraakherkenning van de browser, en dan alleen als Atlas vooraan staat.
+      if (vooraan && HerkenningKlasse) open(true);
+      else bol('fout', 'Voor Hey Atlas is de spraakserver (Whisper) nodig.');
+      return;
+    }
+    if (vooraan) {
+      open();
+      zeg('Even luisteren…', 'luistert');
+    } else bol('denkt', 'Even luisteren…');
+    let tekst = '';
+    try {
+      const a = await fetch('/api/spraak', { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: wav });
+      const d = (await a.json()) as { tekst?: string; fout?: string };
+      if (!a.ok) throw new Error(d.fout ?? 'Spraak lukte niet');
+      tekst = zonderWekwoord(d.tekst ?? '');
+    } catch (fout) {
+      const uitleg = fout instanceof Error ? fout.message : 'Spraak lukte niet';
+      if (vooraan) zeg(uitleg, 'fout');
+      else bol('fout', uitleg);
+      return;
+    }
+    if (!tekst) {
+      if (vooraan) zeg('Ik verstond het niet.', 'fout');
+      else bol('fout', 'Ik verstond het niet.');
+      return;
+    }
+    if (vooraan) veld.value = tekst;
+    else bol('denkt', 'Even nadenken…', tekst);
+    const data = await verstuur(tekst, true);
+    if (!vooraan) bol(data?.mislukt ? 'fout' : 'antwoord', data?.tekst ?? 'Ik ben nog bezig met de vorige vraag.', tekst);
+  }
+
+  /** Atlas staat vooraan en hoorde "Hey Atlas": het venster open, luisterend. */
+  function toonLuisteren() {
+    open();
+    luisterAan(true);
+    zeg('Ik luister…', 'luistert');
+  }
+
+  return { open, naWekwoord, toonLuisteren, stopLuisteren: () => luisterAan(false), praat: () => 'speechSynthesis' in window && speechSynthesis.speaking };
 }

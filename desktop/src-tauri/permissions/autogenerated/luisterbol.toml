@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-luisterbol"
+description = "Enables the luisterbol command without any pre-configured scope."
+commands.allow = ["luisterbol"]
+
+[[permission]]
+identifier = "deny-luisterbol"
+description = "Denies the luisterbol command without any pre-configured scope."
+commands.deny = ["luisterbol"]

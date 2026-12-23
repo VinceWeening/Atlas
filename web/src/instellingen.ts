@@ -2,12 +2,18 @@
 import { meldFout } from './melding';
 import { isAvond, kiesUiterlijk, uiterlijk, type Thema } from './uiterlijk';
 import { leesTijd } from './tijdveld';
+import { heyAtlasAan, heyAtlasBediening, kanHeyAtlas } from './heyatlas';
 
 type Scherm = 'vandaag' | 'huis' | 'cameras' | 'media';
 declare global {
   interface Window {
     /** Door de Windows-app in de pagina gezet (desktop/src-tauri/src/balk.js). */
-    atlasApp?: { zoekUpdate(): Promise<{ huidig: string; nieuw: string | null }>; installeerUpdate(): Promise<void> };
+    atlasApp?: {
+      zoekUpdate(): Promise<{ huidig: string; nieuw: string | null }>;
+      installeerUpdate(): Promise<void>;
+      /** De luisterbol over het scherm na "Hey Atlas"; alleen in nieuwere versies van de Windows-app. */
+      luisterbol?(staat: string, tekst: string, vraag: string): Promise<void>;
+    };
   }
 }
 
@@ -430,6 +436,30 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
       schakelaarRij('Claude via internet', lokaalA.cloud, (aan) => bewaarA({ cloud: aan }), 'Slimmer en actueel. Je agenda, mailonderwerpen en huis gaan dan mee naar Anthropic'),
       schakelaarRij('Antwoorden hardop', lokaalA.hardop, (aan) => bewaarA({ hardop: aan }), 'Alleen als je iets zei, niet als je typte'),
     );
+    // Hey Atlas geldt per apparaat: de pc mag luisteren, de telefoon niet vanzelf ook.
+    const hey = heyAtlasBediening();
+    if (hey && kanHeyAtlas) {
+      const heyStatus = maak('p', 'klein muted');
+      heyStatus.setAttribute('role', 'status');
+      const toon = () => {
+        const { staat, tekst } = hey.staat();
+        heyStatus.textContent = staat === 'uit' ? '' : tekst;
+        heyStatus.dataset.soort = staat;
+      };
+      toon();
+      const weg = hey.volg(toon);
+      // Weg als het tandwiel opnieuw getekend wordt.
+      new MutationObserver((_, w) => {
+        if (!heyStatus.isConnected) {
+          weg();
+          w.disconnect();
+        }
+      }).observe(document.body, { childList: true, subtree: true });
+      assistent.append(
+        schakelaarRij('Hey Atlas op dit apparaat', heyAtlasAan(), async (aan) => hey.zet(aan), 'Luistert hier op het apparaat zelf. Pas na “Hey Atlas” gaat er iets naar je server'),
+        heyStatus,
+      );
+    }
     // Over mij: een paar regels die de AI bij elke vraag meekrijgt. Blijft op de server.
     const overMij = maak('textarea', 'inst-veld inst-tekstvak');
     overMij.rows = 4;
