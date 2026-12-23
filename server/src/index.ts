@@ -16,6 +16,7 @@ import { voerUit } from './opdracht.js';
 import { Aanwezig } from './aanwezig.js';
 import { regen, volgendeVertrek } from './vertrek.js';
 import { middernacht } from './energie.js';
+import { handel, kanHandelen, type Gereedschap } from './handelen.js';
 import { naarTekst, spraakAan, spraakBereikbaar, spraakModel, zorgVoorSpraakModel } from './spraak.js';
 import { type Beurt, aiAan, aiGeladen, aiModel, aiModelStaat, beantwoord, claudeBereikbaar, claudeModel, herschrijf, ollamaBereikbaar, zorgVoorModel } from './ai.js';
 import { ruimte } from './ruimte.js';
@@ -597,6 +598,70 @@ app.get('/api/afval', async (_request, reply) => {
   }
 });
 
+// Het gereedschap van de handelende AI (handelen.ts): gewone opdrachten, films zoeken en afspelen, tv-apps.
+const wacht = (ms: number) => new Promise((r) => setTimeout(r, ms));
+async function eersteTv() {
+  const tvs = (await huis.tvRemotes()).filter((t) => t.bereikbaar);
+  // De echte afstandsbediening (remote.*) zet de tv ook aan; die gaat voor.
+  return tvs.find((t) => t.id.startsWith('remote.')) ?? tvs[0] ?? null;
+}
+function gereedschap(): Gereedschap {
+  const bron = {
+    huis: async () => metEigenNamen(await huis.huis()),
+    apparaten: async () => metEigenNamen(await huis.apparaten()),
+    energie: () => huis.energie(),
+    lamp: (id: string, opdracht: { aan?: boolean; helderheid?: number }) => huis.lamp(id, opdracht),
+    bedien: (id: string, aan: boolean) => huis.bedien(id, aan),
+    scene: (id: string) => huis.scene(id),
+  };
+  return {
+    opdracht: (zin) => voerUit(zin, bron),
+    zoekFilm: async (q) => {
+      const term = zoekterm(q);
+      if (!term) return [];
+      return (await films.zoek(term)).items.map((t) => ({ titel: t.titel, jaar: t.jaar, soort: t.soort, staat: t.staat, ...(t.jellyfin ? { id: t.jellyfin } : {}) }));
+    },
+    speelFilm: async (id) => {
+      if (!speelVerzoek({ id })) throw new Error('Onbekende titel');
+      try {
+        return await films.speel(id);
+      } catch (fout) {
+        // Staat Jellyfin nog niet open op de tv: openen en wachten tot hij zich meldt, hooguit een halve minuut.
+        if (!(fout instanceof FilmFout) || fout.status !== 409) throw fout;
+        const tv = await eersteTv();
+        if (!tv) throw new Error('Ik vind geen tv om Jellyfin op te openen. Open Jellyfin zelf op de tv.');
+        await huis.tvOpenApp(tv.id, 'jellyfin');
+        for (let i = 0; i < 15; i++) {
+          await wacht(2000);
+          try {
+            return await films.speel(id);
+          } catch (opnieuw) {
+            if (!(opnieuw instanceof FilmFout) || opnieuw.status !== 409) throw opnieuw;
+          }
+        }
+        throw new Error('Jellyfin op de tv reageerde niet op tijd. Staat de tv aan?');
+      }
+    },
+    tvApp: async (naam) => {
+      if (!Object.hasOwn(TV_APPS, naam)) throw new Error('Die app ken ik niet op de tv');
+      const tv = await eersteTv();
+      if (!tv) throw new Error('Ik vind geen tv.');
+      await huis.tvOpenApp(tv.id, naam as TvApp);
+      return `${naam} gaat open op ${tv.naam}.`;
+    },
+    tvApps: Object.keys(TV_APPS),
+    weet: watAtlasWeet,
+    namen: async () => {
+      const [h, a] = await Promise.all([bron.huis(), bron.apparaten()]);
+      return {
+        ruimtes: h.kamers.map((k) => k.naam),
+        apparaten: [...a.ruimtes.flatMap((r) => r.apparaten), ...a.overig].filter((x) => x.bediening === 'schakel').map((x) => x.naam),
+        scenes: h.scenes.map((s) => s.naam),
+      };
+    },
+  };
+}
+
 // Een opdracht in gewone taal uit de opdrachtbalk of de spraakbol.
 // gesproken: kort antwoorden; gesprek: de vorige vragen en antwoorden, zodat je kunt doorvragen.
 app.post<{ Body: { tekst?: unknown; gesproken?: unknown; gesprek?: unknown } }>('/api/opdracht', async (request, reply) => {
@@ -616,6 +681,7 @@ app.post<{ Body: { tekst?: unknown; gesproken?: unknown; gesprek?: unknown } }>(
       bedien: (id, aan) => huis.bedien(id, aan),
       scene: (id) => huis.scene(id),
       hulp: aiAan(a.cloud) ? (zin, namen) => herschrijf(zin, namen, a.cloud) : undefined,
+      handel: a.cloud && a.handelen && kanHandelen() ? (zin) => handel(zin, gereedschap(), { gesproken: gesproken === true, overMij: a.overMij, gesprek }) : undefined,
       vraag: aiAan(a.cloud) && a.vragen ? async (zin) => beantwoord(zin, await watAtlasWeet(), { gesproken: gesproken === true, gesprek, overMij: a.overMij, cloud: a.cloud }) : undefined,
       gesprek: gesprek.length > 0,
     });

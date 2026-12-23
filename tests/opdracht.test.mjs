@@ -69,3 +69,29 @@ test('zonder AI blijft het bij de vaste zinnen', async () => {
   assert.ok(!a.ai);
   assert.match(a.tekst, /^Dat snap ik nog niet/);
 });
+
+test('films en lange zinnen gaan naar de handelende AI, gewone opdrachten niet', async () => {
+  const gehandeld = [];
+  const handel = async (zin) => (gehandeld.push(zin), { tekst: 'Iron Man speelt nu op de tv.', gedaan: true, ai: true, bron: 'claude' });
+  const film = await voerUit('ik heb zin om een film te kijken, kan je iron man aanzetten op de tv', bron({ handel }));
+  assert.equal(film.tekst, 'Iron Man speelt nu op de tv.');
+  assert.equal(gehandeld.length, 1);
+
+  // "film" mag niet de scène Filmavond starten als de AI het afhandelt.
+  const b = bron({ handel });
+  await voerUit('zet een film aan', b);
+  assert.deepEqual(b.gedaan, []);
+
+  for (const zin of ['woonkamer uit', 'filmavond', 'keuken aan']) {
+    gehandeld.length = 0;
+    const c = bron({ handel });
+    const a = await voerUit(zin, c);
+    assert.equal(a.gedaan, true, zin);
+    assert.equal(gehandeld.length, 0, zin);
+  }
+});
+
+test('zonder antwoord van de handelende AI valt Atlas terug op wat er al was', async () => {
+  const a = await voerUit('zet iron man op de tv', bron({ handel: async () => null }));
+  assert.ok(typeof a.tekst === 'string' && a.tekst.length > 0);
+});

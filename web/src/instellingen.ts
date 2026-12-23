@@ -47,7 +47,7 @@ export type Instellingen = {
   standen: { ochtend: Periode; avond: Periode };
   weg: { aan: boolean; allesUit: boolean; alleenWeg: boolean };
   vertrek: { reistijd: number; plekken: { naam: string; minuten: number }[] };
-  assistent: { vragen: boolean; hardop: boolean; cloud: boolean; overMij: string };
+  assistent: { vragen: boolean; hardop: boolean; cloud: boolean; handelen?: boolean; overMij: string };
   weergave: { rustig: boolean; beweging: boolean; agendaAantal: number; mailAantal: number };
   ledpaneel?: { berichten: { id: string; tekst: string; kleur: string; lopend: boolean }[] };
 };
@@ -424,7 +424,7 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
     const assistent = maak('section', 'inst-sectie');
     assistent.append(
       maak('h3', 'inst-titel', 'Spraak en AI'),
-      maak('p', 'muted klein', 'Stel vragen via de balk onderin of met Ctrl+K. De AI bedient zelf niets in huis.'),
+      maak('p', 'muted klein', 'Stel vragen via de balk onderin of met Ctrl+K.'),
     );
     const lokaalA = { ...inst.assistent };
     const bewaarA = async (deel: Partial<Instellingen['assistent']>) => {
@@ -434,6 +434,7 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
     assistent.append(
       schakelaarRij('Vragen beantwoorden', lokaalA.vragen, (aan) => bewaarA({ vragen: aan }), 'Over je dag, je huis en algemene dingen'),
       schakelaarRij('Claude via internet', lokaalA.cloud, (aan) => bewaarA({ cloud: aan }), 'Slimmer en actueel. Je agenda, mailonderwerpen en huis gaan dan mee naar Anthropic'),
+      schakelaarRij('Atlas mag zelf dingen doen', lokaalA.handelen !== false, (aan) => bewaarA({ handelen: aan }), 'Via Claude: films op de tv zetten, tv-apps, lampen en scènes. Nooit sloten of alarm'),
       schakelaarRij('Antwoorden hardop', lokaalA.hardop, (aan) => bewaarA({ hardop: aan }), 'Alleen als je iets zei, niet als je typte'),
     );
     // Hey Atlas geldt per apparaat: de pc mag luisteren, de telefoon niet vanzelf ook.
