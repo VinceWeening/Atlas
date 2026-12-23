@@ -4,6 +4,7 @@
 
 import type { Energie } from './energie.js';
 import type { Apparaat, Apparaten, Huis } from './ha.js';
+import { voorHandelen } from './handelen.js';
 
 export type Antwoord = {
   tekst: string;
@@ -32,6 +33,8 @@ export type Bron = {
   hulp?: (zin: string, namen: { ruimtes: string[]; apparaten: string[]; scenes: string[] }) => Promise<string | null>;
   /** Optioneel: AI die een vrije vraag beantwoordt met wat Atlas weet en algemene kennis. Bedient zelf niets. */
   vraag?: (zin: string) => Promise<{ tekst: string; bron: 'lokaal' | 'claude'; bronnen?: { titel: string; url: string }[] } | null>;
+  /** Optioneel: Claude die zelf kiest wat er moet gebeuren en het doet (films, tv, lampen). Zie handelen.ts. */
+  handel?: (zin: string) => Promise<Antwoord | null>;
   /** Of er net al een gesprek met de AI loopt; dan is een losse zin als "en morgen?" een vervolgvraag. */
   gesprek?: boolean;
 };
@@ -87,6 +90,13 @@ export async function voerUit(invoer: string, bron: Bron): Promise<Antwoord> {
   if (naar) {
     const scherm = SCHERMEN.find(([re]) => re.test(zin));
     if (scherm) return { tekst: scherm[2], gedaan: false, scherm: scherm[1] };
+  }
+
+  // Een zin die over films, de tv of iets ingewikkelders gaat: eerst de handelende AI, als die aan staat. Anders pakt
+  // "film" al snel de scène Filmavond.
+  if (bron.handel && voorHandelen(invoer)) {
+    const h = await bron.handel(invoer.trim());
+    if (h) return h;
   }
 
   const huis = await bron.huis();
@@ -160,9 +170,13 @@ export async function voerUit(invoer: string, bron: Bron): Promise<Antwoord> {
     if (!isVraag) {
       const nieuw = await bron.hulp?.(invoer, { ruimtes: huis.kamers.map((k) => k.naam), apparaten: bedienbaar.map((a) => a.naam), scenes: huis.scenes.map((s) => s.naam) });
       if (nieuw && gewoon(nieuw) !== gewoon(invoer)) {
-        const tweede = await voerUit(nieuw, { ...bron, hulp: undefined, vraag: undefined, gesprek: false });
+        const tweede = await voerUit(nieuw, { ...bron, hulp: undefined, vraag: undefined, handel: undefined, gesprek: false });
         if (!tweede.tekst.startsWith('Dat snap ik nog niet')) return { ...tweede, begrepen: nieuw };
       }
+    }
+    if (bron.handel && !voorHandelen(invoer) && (isVraag || anders.tekst.startsWith('Dat snap ik nog niet'))) {
+      const h = await bron.handel(invoer.trim());
+      if (h) return h;
     }
     if (!bron.vraag || (!isVraag && !anders.tekst.startsWith('Dat snap ik nog niet'))) return anders;
     const antwoord = await bron.vraag(invoer.trim());

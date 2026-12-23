@@ -22,6 +22,8 @@ const adres = process.env.OLLAMA_URL?.trim().replace(/\/+$/, '') || null;
 export const aiModel = process.env.OLLAMA_MODEL?.trim() || 'qwen2.5:3b';
 
 export const ollamaAan = () => !!adres;
+/** Modellen die eerst nadenken; die krijgen think uit, de rest kent die instelling niet. */
+export const denkt = (m: string) => /qwen3|deepseek-r1|gpt-oss|magistral|phi4-reasoning/i.test(m);
 
 /** Welke AI er nu antwoordt; de tandwielschakelaar 'cloud' kan Claude uitzetten. */
 export const aiAan = (cloud = true) => !!adres || (cloud && !!claude);
@@ -132,6 +134,8 @@ async function chat(berichten: { role: 'system' | 'user' | 'assistant'; content:
       body: JSON.stringify({
         model: aiModel,
         stream: false,
+        // Denkende modellen (qwen3) niet eerst lang laten nadenken: een antwoord moet binnen seconden komen.
+        ...(denkt(aiModel) ? { think: false } : {}),
         // Na tien minuten zonder vragen geeft Ollama het geheugen weer vrij.
         keep_alive: '10m',
         options: { temperature: opties.temperatuur, num_predict: opties.max, num_ctx: 4096 },
