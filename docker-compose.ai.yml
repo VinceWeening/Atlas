@@ -1,6 +1,6 @@
 # Spraak en lokale AI voor Atlas, als aparte app naast Atlas. Voor ZimaOS: App Store › Eigen app installeren › dit
 # bestand importeren. Zet daarna in de Atlas-app:
-#   WHISPER_URL: "http://host.docker.internal:8000"
+#   WHISPER_URL: "http://host.docker.internal:8002"
 #   OLLAMA_URL:  "http://host.docker.internal:11434"
 # Atlas haalt de modellen de eerste keer zelf op (een paar GB, dat duurt even). Uitzetten = deze app stoppen; Atlas valt
 # dan terug op de spraak van de browser en de vaste zinnen.
@@ -32,7 +32,8 @@ services:
     container_name: atlas-whisper
     restart: unless-stopped
     ports:
-      - "8000:8000"
+      # 8002, want Coolify gebruikt 8000 al op ZimaOS.
+      - "8002:8000"
     volumes:
       - whisper-modellen:/home/ubuntu/.cache/huggingface/hub
     # Whisper small heeft rond 1 GB nodig tijdens het luisteren.

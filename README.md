@@ -175,7 +175,7 @@ Atlas begrijpt een vaste set zinnen en bedient alleen lampen, schakelaars en sc�
 Met een eigen Whisper (spraak naar tekst) en Ollama (lokale AI) werkt spraak ook in de Windows-app, blijft je stem thuis, en kun je Atlas gewone vragen stellen. Beide staan klaar in `docker-compose.ai.yml`, als aparte app naast Atlas:
 
 1. ZimaOS: App Store › Eigen app installeren › `docker-compose.ai.yml` importeren. Dat zijn twee containers, `atlas-ollama` en `atlas-whisper`, met een geheugengrens van 3 GB en 1,5 GB.
-2. Zet bij Atlas `WHISPER_URL` op `http://host.docker.internal:8000` en `OLLAMA_URL` op `http://host.docker.internal:11434`, en start Atlas opnieuw.
+2. Zet bij Atlas `WHISPER_URL` op `http://host.docker.internal:8002` en `OLLAMA_URL` op `http://host.docker.internal:11434`, en start Atlas opnieuw.
 3. Atlas haalt de modellen de eerste keer zelf op (samen ruim 2 GB). Tandwiel › Koppelingen laat zien of dat nog bezig is.
 
 Kijk bij Tandwiel › Koppelingen › **Ruimte voor spraak en AI** of het past: Atlas meet het vrije geheugen en de schijf van de server en zegt welk model erin past. Past `qwen2.5:3b` niet, zet dan `OLLAMA_MODEL` op `qwen2.5:1.5b`. Na tien minuten zonder vragen geeft Ollama het geheugen weer vrij. Uitzetten kan altijd: stop de app `atlas-ai`, of zet in het tandwiel bij **Spraak en AI** de vragen of het hardop antwoorden uit.
