@@ -16,6 +16,48 @@ use std::sync::{
 };
 use std::time::Duration;
 
+// De microfoon werkt in WebView2 alleen op een "veilige" pagina (https of localhost). De Atlas-server staat thuis vaak
+// op gewoon http (bijvoorbeeld http://zimaos:8790 via Tailscale); dat adres geven we daarom zelf door als veilig. Het
+// adres komt uit veilig-adres.txt, dat de app schrijft zodra hij met een http-server verbonden is. Alle vensters
+// moeten dezelfde instellingen krijgen, anders weigert WebView2 ze.
+const VEILIG_BESTAND: &str = "veilig-adres.txt";
+static BROWSER: OnceLock<(String, Option<String>)> = OnceLock::new();
+
+fn veilig_pad(app: &AppHandle) -> Option<std::path::PathBuf> {
+    app.path().app_config_dir().ok().map(|d| d.join(VEILIG_BESTAND))
+}
+
+fn browser_args(app: &AppHandle) -> &'static str {
+    &BROWSER
+        .get_or_init(|| {
+            let adres = veilig_pad(app)
+                .and_then(|p| std::fs::read_to_string(p).ok())
+                .map(|t| t.trim().to_string())
+                .filter(|t| t.starts_with("http://") && !t.contains([' ', ',', '"']));
+            let mut args = String::from("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection");
+            if let Some(a) = &adres {
+                args.push_str(&format!(" --unsafely-treat-insecure-origin-as-secure={}", a));
+            }
+            (args, adres)
+        })
+        .0
+}
+
+// Verbonden met een http-server die nog niet als veilig geldt: onthouden en Atlas één keer opnieuw starten.
+fn onthoud_veilig(app: &AppHandle, oorsprong: &str) {
+    let huidig = BROWSER.get().and_then(|b| b.1.as_deref());
+    if !oorsprong.starts_with("http://") || huidig == Some(oorsprong) {
+        return;
+    }
+    let Some(pad) = veilig_pad(app) else { return };
+    if let Some(map) = pad.parent() {
+        let _ = std::fs::create_dir_all(map);
+    }
+    if std::fs::write(&pad, oorsprong).is_ok() {
+        app.restart();
+    }
+}
+
 // Bij autostart opent Atlas stil in het systeemvak.
 const VERBORGEN: &str = "--verborgen";
 
@@ -44,6 +86,7 @@ const HOOGTE: f64 = 330.0;
 fn maak_zwevend(app: &AppHandle) -> Option<WebviewWindow> {
     WebviewWindowBuilder::new(app, ZWEVEND, WebviewUrl::App("melding.html".into()))
         .title("Atlas-melding")
+        .additional_browser_args(browser_args(app))
         .inner_size(BREEDTE, HOOGTE)
         .resizable(false)
         .decorations(false)
@@ -66,6 +109,7 @@ const MENU_HOOGTE: f64 = 360.0;
 fn maak_menu(app: &AppHandle) -> Option<WebviewWindow> {
     WebviewWindowBuilder::new(app, MENU, WebviewUrl::App("menu.html".into()))
         .title("Atlas-menu")
+        .additional_browser_args(browser_args(app))
         .inner_size(MENU_BREEDTE, MENU_HOOGTE)
         .resizable(false)
         .decorations(false)
@@ -170,6 +214,7 @@ const BOL_HOOGTE: f64 = 150.0;
 fn maak_luisterbol(app: &AppHandle) -> Option<WebviewWindow> {
     let bol = WebviewWindowBuilder::new(app, BOL, WebviewUrl::App("luister.html".into()))
         .title("Atlas luistert")
+        .additional_browser_args(browser_args(app))
         .inner_size(BOL_BREEDTE, BOL_HOOGTE)
         .resizable(false)
         .decorations(false)
@@ -304,6 +349,7 @@ fn meldingen(app: AppHandle) {
                 continue;
             }
             let oorsprong = url.origin().ascii_serialization();
+            onthoud_veilig(&app, &oorsprong);
             let zwevend = app.get_webview_window(ZWEVEND);
 
             // De kaart geeft via het #-deel van zijn adres door of hij klaar is of dat je op Bekijk drukte.
@@ -402,6 +448,7 @@ fn main() {
             let instelling = app.config().app.windows[0].clone();
             WebviewWindowBuilder::from_config(app.handle(), &instelling)?
                 .visible(!verborgen)
+                .additional_browser_args(browser_args(app.handle()))
                 .initialization_script(include_str!("balk.js"))
                 // De microfoon mag, voor de spraakbol en "Hey Atlas". Zonder dit weigert WebView2 hem soms zonder te vragen.
                 .on_permission_request(|_, soort| match soort {
