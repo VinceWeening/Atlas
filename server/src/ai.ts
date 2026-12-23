@@ -132,6 +132,8 @@ async function chat(berichten: { role: 'system' | 'user' | 'assistant'; content:
       body: JSON.stringify({
         model: aiModel,
         stream: false,
+        // Denkende modellen (qwen3) niet eerst lang laten nadenken: een antwoord moet binnen seconden komen.
+        think: false,
         // Na tien minuten zonder vragen geeft Ollama het geheugen weer vrij.
         keep_alive: '10m',
         options: { temperature: opties.temperatuur, num_predict: opties.max, num_ctx: 4096 },
