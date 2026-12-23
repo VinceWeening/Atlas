@@ -5,6 +5,7 @@
 // (Spraak en AI › Atlas mag zelf dingen doen). Zonder AI valt Atlas terug op de vaste zinnen en de gewone AI.
 
 import Anthropic from '@anthropic-ai/sdk';
+import { denkt } from './ai.js';
 
 export type Gereedschap = {
   /** Een vaste Atlas-opdracht uitvoeren, zonder AI. Geeft het antwoord van Atlas terug. */
@@ -186,7 +187,7 @@ async function handelLokaal(systeem: string, zin: string, g: Gereedschap, opties
       const antwoord = await fetch(`${ollama}/api/chat`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ model: ollamaModel, stream: false, think: false, keep_alive: '30m', options: { temperature: 0.2, num_ctx: 8192 }, messages: berichten, tools: lijst }),
+        body: JSON.stringify({ model: ollamaModel, stream: false, ...(denkt(ollamaModel) ? { think: false } : {}), keep_alive: '30m', options: { temperature: 0.2, num_ctx: 8192 }, messages: berichten, tools: lijst }),
         signal: AbortSignal.timeout(60_000),
       });
       if (!antwoord.ok) return null;
