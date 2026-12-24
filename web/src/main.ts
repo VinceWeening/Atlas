@@ -18,6 +18,7 @@ import { tekenLucht } from './lucht';
 import { garminKaart, haalGarmin, meting, type Garmin } from './garmin';
 import { startOpdracht } from './opdracht';
 import { startHeyAtlas } from './heyatlas';
+import { naluisterTijd } from './gesprek-logica';
 import { maakMediaBlok } from './media';
 import { maakFilmZoeken } from './films';
 import { maakTvBediening } from './tv';
@@ -976,15 +977,26 @@ const opdracht = startOpdracht({
     return tips;
   },
   hardop: () => staat.inst?.assistent?.hardop !== false,
+  // Doorpraten: na een gesproken antwoord nog even luisteren zonder "Hey Atlas".
+  naAntwoord: (tekst) => {
+    if (!hey.luisterVerder(naluisterTijd(tekst))) return;
+    if (document.visibilityState === 'visible' && document.hasFocus()) opdracht.toonVerderLuisteren();
+    else luisterbol('luistert', 'Ik luister nog even…');
+  },
 });
 $('vraag-atlas').addEventListener('click', () => opdracht.open());
 
 // "Hey Atlas": per apparaat aan te zetten in het tandwiel › Spraak en AI. Staat Atlas niet vooraan, dan komt er in de
 // Windows-app een kleine luisterbol over je scherm; in een browser zie je het als je terugkomt.
 const luisterbol = (staat: string, tekst = '', vraag = '') => void window.atlasApp?.luisterbol?.(staat, tekst, vraag)?.catch(() => {});
-startHeyAtlas({
+const hey = startHeyAtlas({
   praat: opdracht.praat,
-  opname: (wav) => opdracht.naWekwoord(wav, luisterbol),
+  onderbreek: () => void opdracht.onderbreek(),
+  stilVoorbij: () => {
+    opdracht.verderVoorbij();
+    luisterbol('weg');
+  },
+  opname: (wav, o) => opdracht.naWekwoord(wav, luisterbol, o),
   staat: (s) => {
     if (s !== 'luistert') return;
     if (document.visibilityState === 'visible' && document.hasFocus()) opdracht.toonLuisteren();
