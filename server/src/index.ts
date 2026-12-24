@@ -436,6 +436,7 @@ async function watAtlasWeet() {
     if (x.scenes.length) regels.push(`Scènes: ${x.scenes.map((s) => s.naam).join(', ')}.`);
   }
   if (buien.status === 'fulfilled' && buien.value) regels.push(`Regen: ${buien.value.tekst}.`);
+  regels.push('Weer en regen gaan over nu en de komende twee uur. Een verwachting voor later vandaag, morgen of daarna heb je niet; zeg dat eerlijk en raad niet.');
   if (e.status === 'fulfilled') {
     const v = e.value;
     const delen = [v.vermogen != null && `nu ${v.vermogen} watt`, v.vandaag.stroom != null && `vandaag ${v.vandaag.stroom} kWh stroom`, v.vandaag.gas != null && `${v.vandaag.gas} m3 gas`, v.thermostaat && `thermostaat ${v.thermostaat.stand}, doel ${v.thermostaat.doel ?? '?'} graden`].filter(Boolean);

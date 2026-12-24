@@ -43,7 +43,7 @@ test('opdrachten blijven binnen wat mag, en zeggen eerlijk als iets niet mag', a
   assert.deepEqual((await vraag('alles uit', EIGEN)).gedaan2, ['light.bureau', 'light.spots']);
   // De slaapscène mag niet, dus alleen de eigen lampen.
   assert.deepEqual((await vraag('welterusten', EIGEN)).gedaan2, ['light.bureau', 'light.spots']);
-  for (const zin of ['eettafel uit', 'woonkeuken uit', 'nacht aan', 'tv achter uit']) {
+  for (const zin of ['eettafel lichter', 'woonkeuken gezelliger', 'eettafel uit', 'woonkeuken uit', 'nacht aan', 'tv achter uit']) {
     const a = await vraag(zin, EIGEN);
     assert.deepEqual(a.gedaan2, [], zin);
     assert.match(a.tekst, /mag ik nu niet/, zin);

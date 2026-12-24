@@ -149,7 +149,7 @@ test('"ik start de film" zonder iets te doen: het model moet het alsnog doen, an
   stappen = [{ content: 'Ik start Iron Man op de tv.' }, speel, { content: 'Iron Man speelt nu op tv Vince.' }];
   const goed = await handel(zin, gereedschap(gestart), opties);
   assert.deepEqual(gestart, ['a']);
-  assert.equal(goed.tekst, 'Iron Man speelt nu op tv Vince.');
+  assert.equal(goed.tekst, 'Iron Man speelt nu op Tv.'); // wat er echt gebeurde, niet wat het model ervan maakt
   gestart = [];
   stappen = [{ content: 'Ik start Iron Man op de tv.' }, { content: 'Ik start Iron Man op de tv.' }];
   const fout = await handel(zin, gereedschap(gestart), opties);

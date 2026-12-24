@@ -135,7 +135,7 @@ export async function voerUit(invoer: string, bron: Bron): Promise<Antwoord> {
   const procent = zin.match(/\b(\d{1,3}) ?(%|procent)/);
   let helderheid = procent ? Math.min(100, Math.max(1, Number(procent[1]))) : null;
   if (helderheid == null && heeft(/\b(dim|dimmen|zachter|donkerder)\b/)) helderheid = 30;
-  if (helderheid == null && heeft(/\b(feller|helderder|vol|maximaal)\b/)) helderheid = 100;
+  if (helderheid == null && heeft(/\b(feller|helderder|lichter|vol|maximaal)\b/)) helderheid = 100;
   const uit = heeft(/\b(uit|off|uitzetten|uitdoen)\b/);
   const aan = !uit && (heeft(/\b(aan|on|aanzetten|aandoen|activeer|start)\b/) || helderheid != null);
   const welterusten = heeft(/\b(welterusten|slaap lekker|ik ga slapen|truste)\b/);
@@ -159,7 +159,7 @@ export async function voerUit(invoer: string, bron: Bron): Promise<Antwoord> {
     await Promise.all(doel.map((l) => bron.lamp(l.id, welterusten || uit ? { aan: false } : helderheid ? { helderheid } : { aan: true })));
     if (!alleLampen.length && beperkt) return { ...magNiet('De lampen'), ...(welterusten ? { tekst: 'Welterusten. De lampen mag ik nu niet bedienen.' } : {}) };
     if (welterusten) return { tekst: doel.length ? `Welterusten. ${doel.length === 1 ? 'De laatste lamp is' : `${doel.length} lampen zijn`} uit.` : `Welterusten. ${beperkt ? 'Wat ik mag bedienen' : 'Alles'} was al uit.`, gedaan: doel.length > 0 };
-    return { tekst: doel.length ? `${doel.length === 1 ? 'Eén lamp' : `${doel.length} lampen`} ${uit ? 'uit' : 'aan'}.` : `Alle lampen${beperkt ? ' die ik mag bedienen' : ''} waren al ${uit ? 'uit' : 'aan'}.`, gedaan: doel.length > 0 };
+    return { tekst: doel.length ? `${doel.length === 1 ? 'Eén lamp' : `${doel.length} lampen`} ${uit ? 'uit' : 'aan'}.${beperkt ? ' De andere lampen in huis mag ik niet bedienen.' : ''}` : `Alle lampen${beperkt ? ' die ik mag bedienen' : ''} waren al ${uit ? 'uit' : 'aan'}.`, gedaan: doel.length > 0 };
   }
 
   // Een apparaat of een ruimte. Het langst passende wint, zodat "bureau lamp" de lamp is en "bureau" de ruimte.
@@ -194,6 +194,12 @@ export async function voerUit(invoer: string, bron: Bron): Promise<Antwoord> {
     return antwoord ? { tekst: antwoord.tekst, gedaan: false, ai: true, bron: antwoord.bron, ...(antwoord.bronnen ? { bronnen: antwoord.bronnen } : {}) } : anders;
   };
   if (!apparaat && !kamer) return metHulp({ tekst: `Dat snap ik nog niet. ${VOORBEELD}`, gedaan: false });
+  // Mag het niet, zeg dat dan meteen, ook als nog niet duidelijk is wat er moest gebeuren.
+  const gekozen = apparaat && (!kamer || apparaat.score > kamer.score) ? apparaat.a : null;
+  if (!bron.handel && !isVraag) {
+    if (gekozen && !mag(gekozen.id)) return magNiet(gekozen.naam);
+    if (!gekozen && kamer && !kamer.k.lampen.some((l) => mag(l.id))) return magNiet(kamer.k.naam);
+  }
   if (!aan && !uit) return metHulp({ tekst: `${(apparaat && (!kamer || apparaat.score > kamer.score) ? apparaat.a.naam : kamer!.k.naam)}: aan of uit?`, gedaan: false });
 
   if (apparaat && (!kamer || apparaat.score > kamer.score)) {

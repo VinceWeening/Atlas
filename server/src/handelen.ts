@@ -136,7 +136,7 @@ async function voerToolUit(g: Gereedschap, naam: string, invoer: Record<string, 
         return { tekst: `"${titel}" staat niet in de bibliotheek; er is niets gestart.${eigen.length ? ` Wel gevonden: ${eigen.join(', ')}.` : ''} Aanvragen kan bij Media.`, gedaan: false, fout: true };
       }
       const s = await g.speelFilm(keuze.id, tekst(invoer.tv) || undefined);
-      return { tekst: s.bevestigd ? `${s.titel} speelt nu op ${s.tv}.` : `${s.titel} is naar ${s.tv} gestuurd, maar Atlas ziet nog niet dat hij speelt. Zeg dat erbij.`, gedaan: true };
+      return { tekst: s.bevestigd ? `${s.titel} speelt nu op ${s.tv}.` : `${s.titel} is naar ${s.tv} gestuurd, maar ik zie nog niet dat hij speelt.`, gedaan: true };
     }
     if (naam === 'tv_app') return { tekst: await g.tvApp(tekst(invoer.app), tekst(invoer.tv) || undefined), gedaan: true };
     return { tekst: 'Onbekend gereedschap.', gedaan: false, fout: true };
@@ -283,6 +283,11 @@ async function handelLokaal(systeem: string, zin: string, g: Gereedschap, opties
   let gedaan = false;
   let herinnerd = false;
   let misging = '';
+  let mislukt = 0;
+  // Wat er echt gebeurde, in de woorden van het gereedschap. Is er iets gedaan, dan is dat het antwoord: een klein model
+  // maakt daar soms een ander verhaal van.
+  const gebeurd: string[] = [];
+  const klaar = (): Gehandeld => ({ tekst: gebeurd.filter((t) => !/^Dat snap ik nog niet|aan of uit\?$|(?:waren|was) al (?:uit|aan)/.test(t)).join(' ') || gebeurd.join(' '), gedaan, ai: true, bron: 'lokaal' });
   try {
     for (let ronde = 0; ronde < MAX_RONDES; ronde++) {
       const antwoord = await fetch(`${ollama}/api/chat`, {
@@ -305,23 +310,25 @@ async function handelLokaal(systeem: string, zin: string, g: Gereedschap, opties
           berichten.push({ role: 'assistant', content: tekst }, { role: 'user', content: 'Er is nog niets gebeurd: je hebt geen gereedschap aangeroepen. Roep nu het juiste gereedschap aan voor mijn vraag.' });
           continue;
         }
+        if (gedaan) return klaar();
         return { tekst: opties.gesproken ? tekst.replace(/\s+/g, ' ') : tekst, gedaan, ai: true, bron: 'lokaal' };
       }
       berichten.push({ role: 'assistant', content: bericht.content ?? '', tool_calls: oproepen });
       for (const o of oproepen) {
         const u = await voerToolUit(g, o.function.name, o.function.arguments ?? {});
         gedaan ||= u.gedaan;
-        if (!u.gedaan && o.function.name !== 'zoek_film') {
-          // Twee keer hetzelfde nee: het model blijft hangen, dus dan is dat nee het antwoord.
-          if (!gedaan && misging === u.tekst) return { tekst: misging, gedaan, ai: true, bron: 'lokaal' };
-          misging = u.tekst;
+        if (o.function.name !== 'zoek_film') {
+          if (!gebeurd.includes(u.tekst)) gebeurd.push(u.tekst);
+          // Blijft het model hangen in opdrachten die niet lukken, dan is dat nee het antwoord.
+          if (!u.gedaan && (misging === u.tekst || ++mislukt >= 3)) return gedaan ? klaar() : { tekst: u.tekst, gedaan, ai: true, bron: 'lokaal' };
+          if (!u.gedaan) misging = u.tekst;
         }
         berichten.push({ role: 'tool', tool_name: o.function.name, content: u.fout ? `Fout: ${u.tekst}` : u.tekst });
       }
     }
-    return gedaan ? { tekst: 'Gedaan.', gedaan, ai: true, bron: 'lokaal' } : misging ? { tekst: misging, gedaan, ai: true, bron: 'lokaal' } : null;
+    return gedaan ? klaar() : misging ? { tekst: misging, gedaan, ai: true, bron: 'lokaal' } : null;
   } catch {
-    return gedaan ? { tekst: 'Gedaan, maar ik kon het niet afronden.', gedaan, ai: true, bron: 'lokaal' } : null;
+    return gedaan ? klaar() : null;
   }
 }
 
