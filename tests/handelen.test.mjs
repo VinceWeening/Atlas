@@ -162,3 +162,16 @@ test('wat een belofte is en wat niet', () => {
   for (const a of ['Zal ik Iron Man starten?', 'Er is niets gestart.', 'Titanic zit niet in de bibliotheek.', 'Het wordt morgen 8 graden.']) assert.equal(belooft(a, 'ja'), false, a);
   assert.equal(belooft('De lamp staat aan.', 'staat de lamp aan'), false);
 });
+
+test('de tv telt alleen als Vince hem noemde: het model mag er niet zelf een kiezen', async () => {
+  const keuzes = [];
+  const g = { ...gereedschap([]), speelFilm: async (id, tv) => (keuzes.push(tv), { tv: 'Tv', titel: 'Iron Man', bevestigd: true }) };
+  const vraag = async (zin, tv, gesprek = []) => {
+    stappen = [{ tool_calls: [{ function: { name: 'speel_op_tv', arguments: { titel: 'Iron Man', tv } } }] }, { content: 'Klaar.' }];
+    await handel(zin, g, { gesproken: true, overMij: '', cloud: false, gesprek });
+  };
+  await vraag('ja', 'TV achter', [{ vraag: 'ik wil iron man kijken op de tv', antwoord: 'Wil je die kijken?' }]);
+  await vraag('zet iron man aan op de tv achter', 'achter');
+  await vraag('ja', 'TV achter', [{ vraag: 'iron man', antwoord: 'Zal ik hem op TV achter starten?' }]);
+  assert.deepEqual(keuzes, [undefined, 'achter', 'TV achter']);
+});

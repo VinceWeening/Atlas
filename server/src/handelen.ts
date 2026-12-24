@@ -146,11 +146,24 @@ async function voerToolUit(g: Gereedschap, naam: string, invoer: Record<string, 
 }
 
 /**
+ * Alleen een tv die Vince zelf noemde (of Atlas net voorstelde) telt. Het model vult er soms zelf een in, en dan zou de
+ * film op de verkeerde tv starten. Niet genoemd = de vaste tv.
+ */
+function alleenGenoemdeTv(g: Gereedschap, zin: string, gesprek: { vraag: string; antwoord: string }[]): Gereedschap {
+  const laatste = gesprek.at(-1);
+  const gezegd = plat([zin, laatste?.vraag, laatste?.antwoord].filter(Boolean).join(' ')).split(' ');
+  const genoemd = (tv?: string) =>
+    tv && plat(tv).split(' ').some((w) => !['de', 'tv', 'op', 'in', 'mijn', 'van', 'het'].includes(w) && gezegd.includes(w)) ? tv : undefined;
+  return { ...g, speelFilm: (id, tv) => g.speelFilm(id, genoemd(tv)), tvApp: (app, tv) => g.tvApp(app, genoemd(tv)) };
+}
+
+/**
  * Laat Claude een zin afhandelen met het gereedschap hierboven. null als Claude er niet is of niet antwoordde; dan doet
  * Atlas wat het anders ook zou doen.
  */
-export async function handel(zin: string, g: Gereedschap, opties: { gesproken: boolean; overMij: string; gesprek: { vraag: string; antwoord: string }[]; cloud?: boolean }): Promise<Gehandeld | null> {
+export async function handel(zin: string, alles: Gereedschap, opties: { gesproken: boolean; overMij: string; gesprek: { vraag: string; antwoord: string }[]; cloud?: boolean }): Promise<Gehandeld | null> {
   if (!claude && !ollama) return null;
+  const g = alleenGenoemdeTv(alles, zin, opties.gesprek);
   const [weet, namen, tvs] = await Promise.all([
     g.weet().catch(() => ''),
     g.namen().catch(() => ({ ruimtes: [], apparaten: [], scenes: [] })),
