@@ -29,6 +29,8 @@ export type Bron = {
   lamp(id: string, opdracht: { aan?: boolean; helderheid?: number }): Promise<void>;
   bedien(id: string, aan: boolean): Promise<void>;
   scene(id: string): Promise<void>;
+  /** Of Atlas dit apparaat mag bedienen (tandwiel › Spraak en AI). Vragen erover beantwoordt Atlas altijd. */
+  mag?: (id: string) => boolean;
   /** Optioneel: AI die een onbekende zin herschrijft naar een zin die Atlas kent. */
   hulp?: (zin: string, namen: { ruimtes: string[]; apparaten: string[]; scenes: string[] }) => Promise<string | null>;
   /** Optioneel: AI die een vrije vraag beantwoordt met wat Atlas weet en algemene kennis. Bedient zelf niets. */
@@ -100,6 +102,8 @@ export async function voerUit(invoer: string, bron: Bron): Promise<Antwoord> {
   }
 
   const huis = await bron.huis();
+  const mag = (id: string) => bron.mag?.(id) ?? true;
+  const magNiet = (naam: string): Antwoord => ({ tekst: `${naam} mag ik nu niet bedienen. Zet het aan bij het tandwiel, Spraak en AI.`, gedaan: false });
   const kamerIn = () => huis.kamers.map((k) => ({ k, score: past(k.naam, z) })).filter((x) => x.score).sort((a, b) => b.score - a.score)[0]?.k;
 
   // Vragen
@@ -139,24 +143,29 @@ export async function voerUit(invoer: string, bron: Bron): Promise<Antwoord> {
   // Scènes: "filmavond" of "start scène werken".
   const scene = huis.scenes.map((s) => ({ s, score: past(s.naam, z) })).filter((x) => x.score).sort((a, b) => b.score - a.score)[0]?.s
     ?? (welterusten ? huis.scenes.find((s) => /slap|nacht|welterusten/i.test(s.naam)) : undefined);
-  if (scene && !uit) {
+  // Mag de slaapscène niet, dan gaan bij welterusten gewoon de eigen lampen uit.
+  if (scene && !uit && (mag(scene.id) || !welterusten)) {
+    if (!mag(scene.id)) return magNiet(scene.naam);
     await bron.scene(scene.id);
     return { tekst: `${welterusten ? 'Welterusten. ' : ''}${scene.naam} staat aan.`, gedaan: true };
   }
 
-  const alleLampen = [...huis.kamers.flatMap((k) => k.lampen), ...huis.losseLampen];
+  const inHuis = [...huis.kamers.flatMap((k) => k.lampen), ...huis.losseLampen];
+  const alleLampen = inHuis.filter((l) => mag(l.id));
+  const beperkt = alleLampen.length < inHuis.length;
   if (welterusten || heeft(/\b(alle (lampen|lichten)|alles|overal|heel het huis|het hele huis)\b/)) {
     if (!aan && !uit && !welterusten) return { tekst: 'Alle lampen aan of uit?', gedaan: false };
     const doel = welterusten || uit ? alleLampen.filter((l) => l.aan && l.bereikbaar) : alleLampen.filter((l) => !l.aan && l.bereikbaar);
     await Promise.all(doel.map((l) => bron.lamp(l.id, welterusten || uit ? { aan: false } : helderheid ? { helderheid } : { aan: true })));
-    if (welterusten) return { tekst: doel.length ? `Welterusten. ${doel.length === 1 ? 'De laatste lamp is' : `${doel.length} lampen zijn`} uit.` : 'Welterusten. Alles was al uit.', gedaan: doel.length > 0 };
-    return { tekst: doel.length ? `${doel.length === 1 ? 'Eén lamp' : `${doel.length} lampen`} ${uit ? 'uit' : 'aan'}.` : `Alle lampen waren al ${uit ? 'uit' : 'aan'}.`, gedaan: doel.length > 0 };
+    if (!alleLampen.length && beperkt) return { ...magNiet('De lampen'), ...(welterusten ? { tekst: 'Welterusten. De lampen mag ik nu niet bedienen.' } : {}) };
+    if (welterusten) return { tekst: doel.length ? `Welterusten. ${doel.length === 1 ? 'De laatste lamp is' : `${doel.length} lampen zijn`} uit.` : `Welterusten. ${beperkt ? 'Wat ik mag bedienen' : 'Alles'} was al uit.`, gedaan: doel.length > 0 };
+    return { tekst: doel.length ? `${doel.length === 1 ? 'Eén lamp' : `${doel.length} lampen`} ${uit ? 'uit' : 'aan'}.` : `Alle lampen${beperkt ? ' die ik mag bedienen' : ''} waren al ${uit ? 'uit' : 'aan'}.`, gedaan: doel.length > 0 };
   }
 
   // Een apparaat of een ruimte. Het langst passende wint, zodat "bureau lamp" de lamp is en "bureau" de ruimte.
   const { ruimtes, overig } = await bron.apparaten();
   const bedienbaar = [...ruimtes.flatMap((r) => r.apparaten), ...overig].filter((a) => a.bediening === 'schakel' && a.bereikbaar);
-  const apparaat = bedienbaar.map((a) => ({ a, score: past(a.naam, z) })).filter((x) => x.score).sort((a, b) => b.score - a.score)[0];
+  const apparaat = bedienbaar.map((a) => ({ a, score: past(a.naam, z) })).filter((x) => x.score).sort((a, b) => b.score - a.score || Number(mag(b.a.id)) - Number(mag(a.a.id)))[0];
   const kamer = huis.kamers.map((k) => ({ k, score: past(k.naam, z) })).filter((x) => x.score && x.k.lampen.length).sort((a, b) => b.score - a.score)[0];
 
   // Lokale AI aan: laat het model een onduidelijke zin herschrijven, en probeer die één keer. Zelf bedient het model niets.
@@ -168,7 +177,7 @@ export async function voerUit(invoer: string, bron: Bron): Promise<Antwoord> {
     (!!bron.gesprek && !aan && !uit);
   const metHulp = async (anders: Antwoord): Promise<Antwoord> => {
     if (!isVraag) {
-      const nieuw = await bron.hulp?.(invoer, { ruimtes: huis.kamers.map((k) => k.naam), apparaten: bedienbaar.map((a) => a.naam), scenes: huis.scenes.map((s) => s.naam) });
+      const nieuw = await bron.hulp?.(invoer, { ruimtes: huis.kamers.map((k) => k.naam), apparaten: bedienbaar.filter((a) => mag(a.id)).map((a) => a.naam), scenes: huis.scenes.filter((s) => mag(s.id)).map((s) => s.naam) });
       if (nieuw && gewoon(nieuw) !== gewoon(invoer)) {
         const tweede = await voerUit(nieuw, { ...bron, hulp: undefined, vraag: undefined, handel: undefined, gesprek: false });
         if (!tweede.tekst.startsWith('Dat snap ik nog niet')) return { ...tweede, begrepen: nieuw };
@@ -187,6 +196,7 @@ export async function voerUit(invoer: string, bron: Bron): Promise<Antwoord> {
 
   if (apparaat && (!kamer || apparaat.score > kamer.score)) {
     const a: Apparaat = apparaat.a;
+    if (!mag(a.id)) return magNiet(a.naam);
     if (a.soort === 'light' && helderheid != null && a.lamp?.dimbaar) {
       await bron.lamp(a.id, { helderheid });
       return { tekst: `${a.naam} op ${helderheid}%.`, gedaan: true };
@@ -197,7 +207,9 @@ export async function voerUit(invoer: string, bron: Bron): Promise<Antwoord> {
   }
 
   const k = kamer!.k;
-  const lampen = k.lampen.filter((l) => l.bereikbaar);
+  const mijn = k.lampen.filter((l) => mag(l.id));
+  if (!mijn.length) return magNiet(k.naam);
+  const lampen = mijn.filter((l) => l.bereikbaar);
   await Promise.all(lampen.map((l) => bron.lamp(l.id, uit ? { aan: false } : helderheid != null && l.dimbaar ? { helderheid } : { aan: true })));
   const wat = lampen.length === 1 ? 'lamp' : `${lampen.length} lampen`;
   return { tekst: `${k.naam}: ${wat} ${uit ? 'uit' : helderheid != null ? `op ${helderheid}%` : 'aan'}.`, gedaan: lampen.length > 0 };

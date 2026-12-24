@@ -437,6 +437,59 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
       schakelaarRij('Atlas mag zelf dingen doen', lokaalA.handelen !== false, (aan) => bewaarA({ handelen: aan }), 'Films op de tv zetten, tv-apps, lampen en scènes. Met de lokale AI of Claude. Nooit sloten of alarm'),
       schakelaarRij('Antwoorden hardop', lokaalA.hardop, (aan) => bewaarA({ hardop: aan }), 'Alleen als je iets zei, niet als je typte'),
     );
+    // Wat de AI mag bedienen, per kamer. Je eigen kamer staat bovenaan en open.
+    const magVak = maak('div');
+    type MagGroep = { naam: string; items: { id: string; naam: string; aan: boolean }[] };
+    const tekenMag = ({ groepen, gekozen }: { groepen: MagGroep[]; gekozen: boolean }) => {
+      const uitgeklapt = new Set([...magVak.querySelectorAll('details')].filter((d) => d.open).map((d) => d.dataset.naam));
+      const eerste = !magVak.childElementCount;
+      magVak.replaceChildren(
+        maak('p', 'inst-label', 'Wat de AI mag gebruiken'),
+        maak('p', 'muted klein', 'Geldt voor Hey Atlas en de opdrachtbalk. Zelf op een tegel tikken kan altijd.'),
+      );
+      for (const g of groepen) {
+        const vak = maak('details', 'inst-details');
+        vak.dataset.naam = g.naam;
+        vak.open = eerste ? g.items.some((i) => i.aan) : uitgeklapt.has(g.naam);
+        const stand = maak('span', 'muted klein');
+        const tel = () => {
+          const n = g.items.filter((i) => i.aan).length;
+          stand.textContent = n ? `${n} van ${g.items.length} aan` : 'uit';
+        };
+        tel();
+        const kop = maak('summary');
+        const naam = maak('span', undefined, g.naam);
+        naam.style.marginRight = 'auto';
+        stand.style.marginRight = '12px';
+        kop.append(naam, stand);
+        vak.append(
+          kop,
+          ...g.items.map((i) =>
+            schakelaarRij(i.naam, i.aan, async (aan) => {
+              await stuur('/api/ai-apparaten', 'POST', { id: i.id, aan });
+              i.aan = aan;
+              tel();
+              terug.hidden = false;
+            }),
+          ),
+        );
+        magVak.append(vak);
+      }
+      const terug = knop('Terug naar alleen mijn kamer');
+      terug.hidden = !gekozen;
+      terug.addEventListener('click', async () => {
+        try {
+          tekenMag(await stuur('/api/ai-apparaten', 'POST', { standaard: true }));
+        } catch (fout) {
+          meldFout((fout as Error).message);
+        }
+      });
+      magVak.append(terug);
+    };
+    void stuur('/api/ai-apparaten', 'GET').then(tekenMag).catch(() => {
+      magVak.replaceChildren(maak('p', 'muted klein', 'De lijst met apparaten kon niet laden.'));
+    });
+    assistent.append(magVak);
     // Hey Atlas geldt per apparaat: de pc mag luisteren, de telefoon niet vanzelf ook.
     const hey = heyAtlasBediening();
     if (hey && kanHeyAtlas) {

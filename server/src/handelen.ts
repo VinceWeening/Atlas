@@ -185,6 +185,7 @@ export async function handel(zin: string, alles: Gereedschap, opties: { gesproke
     `Ruimtes: ${namen.ruimtes.join(', ') || 'geen'}.`,
     `Apparaten: ${namen.apparaten.slice(0, 80).join(', ') || 'geen'}.`,
     `Scènes: ${namen.scenes.join(', ') || 'geen'}.`,
+    'Dit is alles wat je nu mag bedienen. Noemt Vince iets dat er niet bij staat, zeg dan dat je dat nu niet mag gebruiken en dat hij het kan aanzetten bij het tandwiel, Spraak en AI. Kies nooit zelf iets anders.',
     `Tv's: ${tvs.join(', ') || 'geen'}.${tvs.length > 1 ? ` "De tv" is ${tvs[0]}.` : ''}`,
     '',
     'Wat Atlas nu weet:',
