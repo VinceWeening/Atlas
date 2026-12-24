@@ -4,7 +4,7 @@
 
 import type { Energie } from './energie.js';
 import type { Apparaat, Apparaten, Huis } from './ha.js';
-import { voorHandelen } from './handelen.js';
+import { belooft, voorHandelen } from './handelen.js';
 
 export type Antwoord = {
   tekst: string;
@@ -189,6 +189,8 @@ export async function voerUit(invoer: string, bron: Bron): Promise<Antwoord> {
     }
     if (!bron.vraag || (!isVraag && !anders.tekst.startsWith('Dat snap ik nog niet'))) return anders;
     const antwoord = await bron.vraag(invoer.trim());
+    // Deze AI kan zelf niets bedienen. Zegt hij toch "ik zet de lamp aan", dan is dat niet waar.
+    if (antwoord && belooft(antwoord.tekst, invoer)) return { tekst: 'Dat is niet gelukt, er is niets veranderd.', gedaan: false };
     return antwoord ? { tekst: antwoord.tekst, gedaan: false, ai: true, bron: antwoord.bron, ...(antwoord.bronnen ? { bronnen: antwoord.bronnen } : {}) } : anders;
   };
   if (!apparaat && !kamer) return metHulp({ tekst: `Dat snap ik nog niet. ${VOORBEELD}`, gedaan: false });

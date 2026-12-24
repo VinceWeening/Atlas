@@ -175,3 +175,25 @@ test('de tv telt alleen als Vince hem noemde: het model mag er niet zelf een kie
   await vraag('ja', 'TV achter', [{ vraag: 'iron man', antwoord: 'Zal ik hem op TV achter starten?' }]);
   assert.deepEqual(keuzes, [undefined, 'achter', 'TV achter']);
 });
+
+test('blijft het model een geweigerde opdracht herhalen, dan is de weigering het antwoord', async () => {
+  const nee = 'Keuken mag ik nu niet bedienen.';
+  const keuken = { tool_calls: [{ function: { name: 'huis_opdracht', arguments: { zin: 'keuken aan' } } }] };
+  const zin = 'kan je even zorgen dat het in de keuken wat lichter wordt';
+  const g = { ...gereedschap([]), opdracht: async () => ({ tekst: nee, gedaan: false }) };
+  const opties = { gesproken: true, overMij: '', cloud: false, gesprek: [] };
+  stappen = [keuken, keuken, keuken, keuken, keuken, keuken, keuken, keuken];
+  assert.equal((await handel(zin, g, opties)).tekst, nee);
+  stappen = [keuken, { content: 'Ik zet de keukenlamp aan.' }, { content: 'Ik zet de keukenlamp aan.' }];
+  assert.equal((await handel(zin, g, opties)).tekst, nee);
+});
+
+test('ook de AI die alleen vragen beantwoordt, mag niet beweren dat hij iets deed', async () => {
+  const { voerUit } = await import('../server/dist/opdracht.js');
+  const leeg = { kamers: [], losseLampen: [], scenes: [] };
+  const a = await voerUit('kan je even zorgen dat het in de keuken wat lichter wordt', {
+    huis: async () => leeg, apparaten: async () => ({ ruimtes: [], overig: [] }), handel: async () => null,
+    vraag: async () => ({ tekst: 'Ik zet de keukenlamp aan.', bron: 'lokaal' }),
+  });
+  assert.match(a.tekst, /niets veranderd/);
+});

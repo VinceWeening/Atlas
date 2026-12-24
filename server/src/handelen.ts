@@ -174,6 +174,7 @@ export async function handel(zin: string, alles: Gereedschap, opties: { gesproke
     'Je mag zelf dingen in huis doen met het gereedschap dat je hebt. Bedenk wat Vince echt wil en doe dat in zo weinig stappen als nodig.',
     'Er gebeurt alleen iets als je het gereedschap aanroept. Zeggen dat je iets doet is niet genoeg: roep eerst het gereedschap aan en antwoord pas daarna.',
     'Wil Vince iets kijken en noemt hij een titel, roep dan meteen speel_op_tv aan, ook als het in een langere zin zit. Vraag niet eerst om bevestiging. Zegt hij "ja" op een vraag van jou, roep dan het gereedschap aan voor wat je voorstelde. Past het, dan mag je het licht sfeervol maken met een scène als "filmavond" of door te dimmen, maar alleen als Vince daar om vraagt of het duidelijk bij de vraag past.',
+    'Bied na afloop niets extra\'s aan.',
     'Zeg welke titel je startte. Staat een titel niet in de bibliotheek, zeg dat dan en dat hij hem kan aanvragen bij Media. Vraag zelf nooit iets aan.',
     'Je praat met Vince zelf: zeg "je", nooit "Vince kan".',
     'Sloten, alarm, camera\'s en verwarming bedien je nooit; daar heb je ook geen gereedschap voor.',
@@ -310,7 +311,11 @@ async function handelLokaal(systeem: string, zin: string, g: Gereedschap, opties
       for (const o of oproepen) {
         const u = await voerToolUit(g, o.function.name, o.function.arguments ?? {});
         gedaan ||= u.gedaan;
-        if (u.fout) misging = u.tekst;
+        if (!u.gedaan && o.function.name !== 'zoek_film') {
+          // Twee keer hetzelfde nee: het model blijft hangen, dus dan is dat nee het antwoord.
+          if (!gedaan && misging === u.tekst) return { tekst: misging, gedaan, ai: true, bron: 'lokaal' };
+          misging = u.tekst;
+        }
         berichten.push({ role: 'tool', tool_name: o.function.name, content: u.fout ? `Fout: ${u.tekst}` : u.tekst });
       }
     }
