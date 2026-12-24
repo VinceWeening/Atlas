@@ -39,6 +39,8 @@ export type Bron = {
   handel?: (zin: string) => Promise<Antwoord | null>;
   /** Of er net al een gesprek met de AI loopt; dan is een losse zin als "en morgen?" een vervolgvraag. */
   gesprek?: boolean;
+  /** Er is geen weersverwachting voor later: dan zegt Atlas dat zelf, want een klein model verzint er een. */
+  geenVerwachting?: boolean;
 };
 
 /** Kleine letters, zonder accenten en leestekens, zodat "Camera's" en "cameras" hetzelfde zijn. */
@@ -93,6 +95,13 @@ export async function voerUit(invoer: string, bron: Bron): Promise<Antwoord> {
     const scherm = SCHERMEN.find(([re]) => re.test(zin));
     if (scherm) return { tekst: scherm[2], gedaan: false, scherm: scherm[1] };
   }
+
+  if (
+    bron.geenVerwachting &&
+    heeft(/\b(weer|weerbericht|regen|regent|regenen|droog|zon|zonnig|sneeuw|sneeuwt|sneeuwen|jas|paraplu|graden|warm|koud)\b/) &&
+    heeft(/\b(morgen|overmorgen|vanavond|vannacht|weekend|volgende week|komende dagen|maandag|dinsdag|woensdag|donderdag|vrijdag|zaterdag|zondag)\b/) &&
+    heeft(/\b(wat|hoe|wordt|word|gaat|moet|kan|komt|blijft|is|heb)\b/) && !heeft(/\b(film|serie|tv|lamp|lampen|kamer)\b/)
+  ) return { tekst: 'Dat weet ik niet. Ik zie alleen het weer van nu en de regen van de komende twee uur.', gedaan: false };
 
   // Een zin die over films, de tv of iets ingewikkelders gaat: eerst de handelende AI, als die aan staat. Anders pakt
   // "film" al snel de scène Filmavond.

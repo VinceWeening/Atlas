@@ -736,6 +736,7 @@ app.post<{ Body: { tekst?: unknown; gesproken?: unknown; gesprek?: unknown } }>(
       handel: a.handelen && kanHandelen(a.cloud) ? (zin) => handel(zin, gereedschap(mag), { gesproken: gesproken === true, overMij: a.overMij, gesprek, cloud: a.cloud }) : undefined,
       vraag: aiAan(a.cloud) && a.vragen ? async (zin) => beantwoord(zin, await watAtlasWeet(), { gesproken: gesproken === true, gesprek, overMij: a.overMij, cloud: a.cloud }) : undefined,
       gesprek: gesprek.length > 0,
+      geenVerwachting: !(process.env.ANTHROPIC_API_KEY && a.cloud),
     });
   } catch (fout) {
     app.log.error(fout);

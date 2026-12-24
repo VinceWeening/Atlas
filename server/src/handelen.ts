@@ -261,6 +261,8 @@ type OllamaBericht = { role: 'system' | 'user' | 'assistant' | 'tool'; content: 
  */
 export function belooft(antwoord: string, zin: string) {
   if (/^\s*(?:wat|welke|wie|waar|wanneer|hoe|hoeveel|waarom|is|zijn|staat|staan|speelt|heb)\b/i.test(zin)) return false;
+  // Een kale opdracht als antwoord ("dim Plafondlamp naar 40%") hoort in het gereedschap, niet bij Vince.
+  if (/^\s*(?:dim|zet|doe|speel|start|open)\b[^.!?\n]*(?:%|\b(?:aan|uit|procent))[.!]?\s*$/i.test(antwoord)) return true;
   return (antwoord.match(/[^.!?\n]+[.!?]?/g) ?? []).some(
     (deel) =>
       !deel.endsWith('?') &&

@@ -158,8 +158,8 @@ test('"ik start de film" zonder iets te doen: het model moet het alsnog doen, an
 });
 
 test('wat een belofte is en wat niet', () => {
-  for (const a of ['ik start Iron Man (2008) op de tv.', 'Ik zet de lamp aan.', 'Prima! Iron Man speelt nu op de tv. Geniet!', 'Ik heb de film gestart.']) assert.equal(belooft(a, 'ja'), true, a);
-  for (const a of ['Zal ik Iron Man starten?', 'Er is niets gestart.', 'Titanic zit niet in de bibliotheek.', 'Het wordt morgen 8 graden.']) assert.equal(belooft(a, 'ja'), false, a);
+  for (const a of ['ik start Iron Man (2008) op de tv.', 'Ik zet de lamp aan.', 'Prima! Iron Man speelt nu op de tv. Geniet!', 'Ik heb de film gestart.', 'dim Plafondlamp naar 40%', 'zet de keuken aan.']) assert.equal(belooft(a, 'ja'), true, a);
+  for (const a of ['Zal ik Iron Man starten?', 'Er is niets gestart.', 'Titanic zit niet in de bibliotheek.', 'Het wordt morgen 8 graden.', 'Woonkamer mag ik nu niet bedienen. Zet het aan bij het tandwiel, Spraak en AI.']) assert.equal(belooft(a, 'ja'), false, a);
   assert.equal(belooft('De lamp staat aan.', 'staat de lamp aan'), false);
 });
 
@@ -196,4 +196,12 @@ test('ook de AI die alleen vragen beantwoordt, mag niet beweren dat hij iets dee
     vraag: async () => ({ tekst: 'Ik zet de keukenlamp aan.', bron: 'lokaal' }),
   });
   assert.match(a.tekst, /niets veranderd/);
+});
+
+test('een weersverwachting voor morgen wordt niet verzonnen', async () => {
+  const { voerUit } = await import('../server/dist/opdracht.js');
+  const leeg = { kamers: [], losseLampen: [], scenes: [] };
+  const bron = { huis: async () => leeg, apparaten: async () => ({ ruimtes: [], overig: [] }), geenVerwachting: true, vraag: async () => ({ tekst: 'AI', bron: 'lokaal' }) };
+  for (const zin of ['wat voor weer wordt het morgen denk je en moet ik een jas aan', 'gaat het zaterdag regenen?']) assert.match((await voerUit(zin, bron)).tekst, /weet ik niet/, zin);
+  for (const zin of ['wat voor weer is het nu?', 'wat moet ik morgen doen?', 'hoe warm is de zon?']) assert.equal((await voerUit(zin, bron)).tekst, 'AI', zin);
 });
