@@ -75,6 +75,8 @@ export type Instellingen = {
     cloud: boolean;
     /** Claude mag zelf dingen doen: films op de tv zetten, tv-apps openen, lampen en scènes. Nooit sloten of alarm. */
     handelen: boolean;
+    /** Wat de AI mag bedienen (entiteiten). null = nog niet gekozen: dan alleen de eigen kamer, zie aimag.ts. */
+    apparaten: string[] | null;
     /** Wat je zelf over jezelf vertelt, zodat de AI je beter kent. Blijft op de server, niet in de code. */
     overMij: string;
   };
@@ -109,7 +111,7 @@ const standaard: Instellingen = {
   standen: { ochtend: { aan: true, van: '06:00', tot: '10:00' }, avond: { aan: true, van: '21:00', tot: '01:00' } },
   weg: { aan: false, allesUit: true, alleenWeg: false },
   vertrek: { reistijd: 20, plekken: [] },
-  assistent: { vragen: true, hardop: true, cloud: true, handelen: true, overMij: '' },
+  assistent: { vragen: true, hardop: true, cloud: true, handelen: true, apparaten: null, overMij: '' },
   weergave: { rustig: true, beweging: true, agendaAantal: 1, mailAantal: 3 },
   ingevouwen: ['kolom-huis', 'kolom-media'],
   ledpaneel: { berichten: [] },
@@ -243,6 +245,10 @@ export function zetInstellingen(nieuw: unknown): string | null {
       if (a[sleutel] === undefined) continue;
       if (typeof a[sleutel] !== 'boolean') return 'Ongeldige instelling spraak en AI';
       volgende.assistent[sleutel] = a[sleutel]!;
+    }
+    if (a.apparaten !== undefined) {
+      if (a.apparaten !== null && (!Array.isArray(a.apparaten) || a.apparaten.length > 500 || a.apparaten.some((e) => typeof e !== 'string' || !/^[a-z_]+\.[a-z0-9_]+$/.test(e)))) return 'Ongeldige lijst met apparaten';
+      volgende.assistent.apparaten = a.apparaten && [...new Set(a.apparaten)];
     }
     if (a.overMij !== undefined) {
       if (typeof a.overMij !== 'string' || a.overMij.length > 3000) return 'Over mij mag hooguit 3000 tekens zijn';

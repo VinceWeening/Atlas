@@ -16,6 +16,7 @@ import { voerUit } from './opdracht.js';
 import { Aanwezig } from './aanwezig.js';
 import { regen, volgendeVertrek } from './vertrek.js';
 import { middernacht } from './energie.js';
+import { eigenWoord, magGroepen, magLijst, metLedpaneelNaam } from './aimag.js';
 import { handel, kanHandelen, type Gereedschap } from './handelen.js';
 import { naarTekst, spraakAan, spraakBereikbaar, spraakModel, zorgVoorSpraakModel } from './spraak.js';
 import { type Beurt, aiAan, aiGeladen, aiModel, aiModelStaat, beantwoord, claudeBereikbaar, claudeModel, herschrijf, ollamaBereikbaar, zorgVoorModel } from './ai.js';
@@ -435,6 +436,7 @@ async function watAtlasWeet() {
     if (x.scenes.length) regels.push(`Scènes: ${x.scenes.map((s) => s.naam).join(', ')}.`);
   }
   if (buien.status === 'fulfilled' && buien.value) regels.push(`Regen: ${buien.value.tekst}.`);
+  regels.push('Weer en regen gaan over nu en de komende twee uur. Een verwachting voor later vandaag, morgen of daarna heb je niet; zeg dat eerlijk en raad niet.');
   if (e.status === 'fulfilled') {
     const v = e.value;
     const delen = [v.vermogen != null && `nu ${v.vermogen} watt`, v.vandaag.stroom != null && `vandaag ${v.vandaag.stroom} kWh stroom`, v.vandaag.gas != null && `${v.vandaag.gas} m3 gas`, v.thermostaat && `thermostaat ${v.thermostaat.stand}, doel ${v.thermostaat.doel ?? '?'} graden`].filter(Boolean);
@@ -599,21 +601,91 @@ app.get('/api/afval', async (_request, reply) => {
 });
 
 // Het gereedschap van de handelende AI (handelen.ts): gewone opdrachten, films zoeken en afspelen, tv-apps.
-const wacht = (ms: number) => new Promise((r) => setTimeout(r, ms));
-async function eersteTv() {
-  const tvs = (await huis.tvRemotes()).filter((t) => t.bereikbaar);
-  // De echte afstandsbediening (remote.*) zet de tv ook aan; die gaat voor.
-  return tvs.find((t) => t.id.startsWith('remote.')) ?? tvs[0] ?? null;
+/** De tv's met een afstandsbediening in Home Assistant. De vaste tv (ATLAS_TV, anders die van Vince) staat vooraan. */
+async function tvLijst() {
+  const vast = (process.env.ATLAS_TV?.trim() || eigenWoord()).toLowerCase();
+  const echt = await huis.tvRemotes();
+  const eigen = metEigenNamen(echt);
+  const tvs = echt.map((t, i) => ({ ...t, naam: eigen[i].naam, namen: [...new Set([eigen[i].naam, t.naam])] }));
+  const voorop = (t: (typeof tvs)[number]) => Number(t.namen.some((n) => n.toLowerCase().includes(vast)));
+  // Een echte afstandsbediening (remote.*) zet de tv ook aan; die gaat voor.
+  return tvs.sort((x, y) => voorop(y) - voorop(x) || Number(y.id.startsWith('remote.')) - Number(x.id.startsWith('remote.')));
 }
-function gereedschap(): Gereedschap {
-  const bron = {
-    huis: async () => metEigenNamen(await huis.huis()),
-    apparaten: async () => metEigenNamen(await huis.apparaten()),
-    energie: () => huis.energie(),
-    lamp: (id: string, opdracht: { aan?: boolean; helderheid?: number }) => huis.lamp(id, opdracht),
-    bedien: (id: string, aan: boolean) => huis.bedien(id, aan),
-    scene: (id: string) => huis.scene(id),
+/** De genoemde tv, of de vaste. Een onbekende naam geeft een fout: niet zomaar een andere tv aanzetten. */
+async function kiesTv(mag: (id: string) => boolean, naam?: string) {
+  const alle = await tvLijst();
+  if (!alle.length) throw new Error('Ik vind geen tv in Home Assistant.');
+  // Zonder naam de eerste tv die mag; een genoemde tv die niet mag, krijgt een eerlijk nee.
+  const tvs = naam ? alle : alle.filter((t) => mag(t.id));
+  if (!tvs.length) throw new Error('Ik mag nu geen tv gebruiken. Zet er een aan bij het tandwiel, Spraak en AI.');
+  const vlak = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/\b(?:de|tv|op|in|mijn|van)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  const gezocht = naam ? vlak(naam) : '';
+  const tv = gezocht ? tvs.find((t) => t.namen.some((n) => vlak(n) === gezocht)) : tvs[0];
+  if (!tv) throw new Error(`Ik ken geen tv "${naam}". Wel: ${tvs.map((t) => t.naam).join(', ')}.`);
+  if (!mag(tv.id)) throw new Error(`${tv.naam} mag ik nu niet gebruiken. Zet hem aan bij het tandwiel, Spraak en AI.`);
+  if (!tv.bereikbaar) throw new Error(`${tv.naam} is niet bereikbaar. Er is niets gestart.`);
+  return { ...tv, andere: alle.filter((t) => t.id !== tv.id).flatMap((t) => t.namen) };
+}
+/** Alles wat de AI kan bedienen, per ruimte, en of het mag. */
+async function aiGroepen() {
+  const [a, h, tvs] = await Promise.all([huis.apparaten(), huis.huis(), huis.tvRemotes().catch(() => [])]);
+  return magGroepen(metLedpaneelNaam(metEigenNamen(a)), metEigenNamen(h).scenes, metEigenNamen(tvs), instellingen().assistent.apparaten);
+}
+/** Of iets mag. Lukt het ophalen niet, dan mag er niets. */
+async function magNu(): Promise<(id: string) => boolean> {
+  const gekozen = instellingen().assistent.apparaten;
+  const ids = new Set(gekozen ?? magLijst(await aiGroepen()));
+  return (id) => ids.has(id);
+}
+/** Het huis zoals opdrachten het mogen bedienen. De controle zit ook in de bediening zelf, als laatste slot op de deur. */
+function opdrachtBron(mag: (id: string) => boolean) {
+  const alleen = <T>(id: string, doe: () => Promise<T>) => {
+    if (!mag(id)) throw new Error(`${id} staat uit voor de AI`);
+    return doe();
   };
+  return {
+    huis: async () => metEigenNamen(await huis.huis()),
+    apparaten: async () => metLedpaneelNaam(metEigenNamen(await huis.apparaten())),
+    energie: () => huis.energie(),
+    lamp: async (id: string, opdracht: { aan?: boolean; helderheid?: number }) => alleen(id, () => huis.lamp(id, opdracht)),
+    bedien: async (id: string, aan: boolean) => alleen(id, () => huis.bedien(id, aan)),
+    scene: async (id: string) => alleen(id, () => huis.scene(id)),
+    mag,
+  };
+}
+
+app.get('/api/ai-apparaten', async (_request, reply) => {
+  try {
+    return { groepen: await aiGroepen(), gekozen: instellingen().assistent.apparaten !== null };
+  } catch (fout) {
+    app.log.error(fout);
+    return reply.code(502).send({ fout: 'Home Assistant is niet bereikbaar' });
+  }
+});
+// Eén schakelaar tegelijk, zodat twee schermen elkaars keuze niet overschrijven. standaard: terug naar alleen de eigen kamer.
+app.post<{ Body: { id?: unknown; aan?: unknown; standaard?: unknown } }>('/api/ai-apparaten', async (request, reply) => {
+  const { id, aan, standaard } = request.body ?? {};
+  try {
+    if (standaard === true) {
+      const fout = zetInstellingen({ assistent: { apparaten: null } });
+      if (fout) return reply.code(400).send({ fout });
+    } else {
+      const groepen = await aiGroepen();
+      const item = groepen.flatMap((g) => g.items).find((i) => i.id === id);
+      if (typeof aan !== 'boolean' || !item) return reply.code(400).send({ fout: 'Dat apparaat ken ik niet' });
+      const nu = instellingen().assistent.apparaten ?? magLijst(groepen);
+      const fout = zetInstellingen({ assistent: { apparaten: aan ? [...nu, ...item.ids] : nu.filter((x) => !item.ids.includes(x)) } });
+      if (fout) return reply.code(400).send({ fout });
+    }
+    return { groepen: await aiGroepen(), gekozen: instellingen().assistent.apparaten !== null };
+  } catch (fout) {
+    app.log.error(fout);
+    return reply.code(502).send({ fout: 'Home Assistant is niet bereikbaar' });
+  }
+});
+
+function gereedschap(mag: (id: string) => boolean): Gereedschap {
+  const bron = opdrachtBron(mag);
   return {
     opdracht: (zin) => voerUit(zin, bron),
     zoekFilm: async (q) => {
@@ -621,42 +693,26 @@ function gereedschap(): Gereedschap {
       if (!term) return [];
       return (await films.zoek(term)).items.map((t) => ({ titel: t.titel, jaar: t.jaar, soort: t.soort, staat: t.staat, ...(t.jellyfin ? { id: t.jellyfin } : {}) }));
     },
-    speelFilm: async (id) => {
+    speelFilm: async (id, naam) => {
       if (!speelVerzoek({ id })) throw new Error('Onbekende titel');
-      try {
-        return await films.speel(id);
-      } catch (fout) {
-        // Staat Jellyfin nog niet open op de tv: openen en wachten tot hij zich meldt, hooguit een halve minuut.
-        if (!(fout instanceof FilmFout) || fout.status !== 409) throw fout;
-        const tv = await eersteTv();
-        if (!tv) throw new Error('Ik vind geen tv om Jellyfin op te openen. Open Jellyfin zelf op de tv.');
-        await huis.tvOpenApp(tv.id, 'jellyfin');
-        for (let i = 0; i < 15; i++) {
-          await wacht(2000);
-          try {
-            return await films.speel(id);
-          } catch (opnieuw) {
-            if (!(opnieuw instanceof FilmFout) || opnieuw.status !== 409) throw opnieuw;
-          }
-        }
-        throw new Error('Jellyfin op de tv reageerde niet op tijd. Staat de tv aan?');
-      }
+      const tv = await kiesTv(mag, naam);
+      return films.speelOpTv(id, { namen: tv.namen, andere: tv.andere, open: () => huis.tvOpenApp(tv.id, 'jellyfin') });
     },
-    tvApp: async (naam) => {
-      if (!Object.hasOwn(TV_APPS, naam)) throw new Error('Die app ken ik niet op de tv');
-      const tv = await eersteTv();
-      if (!tv) throw new Error('Ik vind geen tv.');
-      await huis.tvOpenApp(tv.id, naam as TvApp);
-      return `${naam} gaat open op ${tv.naam}.`;
+    tvApp: async (app, naam) => {
+      if (!Object.hasOwn(TV_APPS, app)) throw new Error('Die app ken ik niet op de tv');
+      const tv = await kiesTv(mag, naam);
+      await huis.tvOpenApp(tv.id, app as TvApp);
+      return `${app} gaat open op ${tv.naam}.`;
     },
+    tvs: async () => (await tvLijst()).filter((t) => mag(t.id)).map((t) => t.naam),
     tvApps: Object.keys(TV_APPS),
     weet: watAtlasWeet,
     namen: async () => {
       const [h, a] = await Promise.all([bron.huis(), bron.apparaten()]);
       return {
-        ruimtes: h.kamers.map((k) => k.naam),
-        apparaten: [...a.ruimtes.flatMap((r) => r.apparaten), ...a.overig].filter((x) => x.bediening === 'schakel').map((x) => x.naam),
-        scenes: h.scenes.map((s) => s.naam),
+        ruimtes: h.kamers.filter((k) => k.lampen.some((l) => mag(l.id))).map((k) => k.naam),
+        apparaten: [...a.ruimtes.flatMap((r) => r.apparaten), ...a.overig].filter((x) => x.bediening === 'schakel' && mag(x.id)).map((x) => x.naam),
+        scenes: h.scenes.filter((s) => mag(s.id)).map((s) => s.naam),
       };
     },
   };
@@ -673,17 +729,14 @@ app.post<{ Body: { tekst?: unknown; gesproken?: unknown; gesprek?: unknown } }>(
     .map((b) => ({ vraag: b.vraag.slice(0, 500), antwoord: b.antwoord.slice(0, 2000) }));
   const a = instellingen().assistent;
   try {
+    const mag = await magNu();
     return await voerUit(tekst, {
-      huis: async () => metEigenNamen(await huis.huis()),
-      apparaten: async () => metEigenNamen(await huis.apparaten()),
-      energie: () => huis.energie(),
-      lamp: (id, opdracht) => huis.lamp(id, opdracht),
-      bedien: (id, aan) => huis.bedien(id, aan),
-      scene: (id) => huis.scene(id),
+      ...opdrachtBron(mag),
       hulp: aiAan(a.cloud) ? (zin, namen) => herschrijf(zin, namen, a.cloud) : undefined,
-      handel: a.handelen && kanHandelen(a.cloud) ? (zin) => handel(zin, gereedschap(), { gesproken: gesproken === true, overMij: a.overMij, gesprek, cloud: a.cloud }) : undefined,
+      handel: a.handelen && kanHandelen(a.cloud) ? (zin) => handel(zin, gereedschap(mag), { gesproken: gesproken === true, overMij: a.overMij, gesprek, cloud: a.cloud }) : undefined,
       vraag: aiAan(a.cloud) && a.vragen ? async (zin) => beantwoord(zin, await watAtlasWeet(), { gesproken: gesproken === true, gesprek, overMij: a.overMij, cloud: a.cloud }) : undefined,
       gesprek: gesprek.length > 0,
+      geenVerwachting: !(process.env.ANTHROPIC_API_KEY && a.cloud),
     });
   } catch (fout) {
     app.log.error(fout);

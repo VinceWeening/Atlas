@@ -45,6 +45,8 @@ services:
       OLLAMA_URL: ""
       # qwen2.5:3b past op een server met ongeveer 3 GB vrij geheugen; anders qwen2.5:1.5b. Atlas haalt het model zelf op.
       OLLAMA_MODEL: "qwen2.5:3b"
+      # Heb je meer tv's? Dan is dit "de tv" als je er geen noemt: een deel van de naam in Home Assistant.
+      ATLAS_TV: "vince"
       # Slimmere antwoorden via internet (zie README): een API-sleutel van platform.claude.com. Leeg = geen Claude.
       ANTHROPIC_API_KEY: ""
       # Zuiniger: claude-haiku-5-5.
