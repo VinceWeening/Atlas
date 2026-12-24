@@ -220,6 +220,42 @@ export function kiesTvSessie(data: unknown): { id: string; naam: string; gebruik
   };
 }
 
+export type TvSessie = { id: string; naam: string; gebruiker: string | null; bediening: boolean; speelt: boolean; actief: number };
+const kaal = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, '');
+
+/** Alle open Jellyfin-apps op tv's. */
+export function tvSessies(data: unknown): TvSessie[] {
+  return (Array.isArray(data) ? data : []).flatMap((s: unknown) =>
+    isObject(s) && s.Client === TV_CLIENT && jellyfinId(s.Id)
+      ? [{
+          id: String(s.Id),
+          naam: tekst(s.DeviceName).slice(0, 60) || 'de tv',
+          gebruiker: jellyfinId(s.UserId) ? s.UserId : null,
+          bediening: s.SupportsMediaControl === true,
+          speelt: isObject(s.NowPlayingItem),
+          actief: Date.parse(tekst(s.LastActivityDate)) || 0,
+        }]
+      : [],
+  );
+}
+
+/**
+ * Welke Jellyfin-app hoort bij de tv waarop Atlas hem net opende. Een gelijke naam wint. Heet de tv in Jellyfin anders,
+ * dan de enige app die er sinds het openen bij kwam of wakker werd. Is dat niet duidelijk, dan null: nooit gokken, want
+ * op de andere tv kan iemand zitten te kijken.
+ */
+export function sessieVanTv(voor: TvSessie[], nu: TvSessie[], namen: string[], geopend: number, andere: string[] = []): TvSessie | null {
+  const heet = (s: TvSessie, lijst: string[]) => lijst.some((n) => kaal(n) !== '' && kaal(n) === kaal(s.naam));
+  const klaar = nu.filter((s) => s.bediening);
+  const opNaam = klaar.filter((s) => heet(s, namen));
+  if (opNaam.length) return opNaam.sort((a, b) => b.actief - a.actief)[0];
+  const rest = klaar.filter((s) => !s.speelt && !heet(s, andere));
+  const erbij = rest.filter((s) => !voor.some((v) => v.id === s.id && v.bediening));
+  if (erbij.length) return erbij.length === 1 ? erbij[0] : null;
+  const wakker = rest.filter((s) => s.actief >= geopend);
+  return wakker.length === 1 ? wakker[0] : null;
+}
+
 const eersteItem = (data: unknown): Record<string, unknown> | null => {
   const items: unknown[] = isObject(data) && Array.isArray(data.Items) ? data.Items : [];
   return isObject(items[0]) ? items[0] : null;
@@ -441,6 +477,35 @@ export class Films {
         throw new FilmFout(409,'Deze titel staat niet meer bij Verder kijken.');
     }
     if (!tv) throw new FilmFout(409, 'Open eerst Jellyfin op de tv');
+    return this.start(jf, tv, id);
+  }
+
+  /** Opent Jellyfin op een bepaalde tv, wacht tot de app zich meldt en start de titel daar, en alleen daar. */
+  async speelOpTv(id: string, tv: { namen: string[]; andere: string[]; open: () => Promise<void> }, tempo = 2000): Promise<{ tv: string; titel: string; bevestigd: boolean }> {
+    if (this.proef) return { ...(await this.speel(id)), tv: tv.namen[0] ?? 'de tv', bevestigd: true };
+    const [jf] = await this.verbind(['jellyfin']);
+    const sessies = async () => tvSessies(await this.vraag(jf, '/Sessions?activeWithinSeconds=1800'));
+    const pauze = () => new Promise((r) => setTimeout(r, tempo));
+    const voor = await sessies();
+    const geopend = Date.now();
+    await tv.open();
+    let sessie: TvSessie | null = null;
+    for (let i = 0; i < 20 && !sessie; i++) {
+      await pauze();
+      sessie = sessieVanTv(voor, await sessies(), tv.namen, geopend, tv.andere);
+    }
+    const naam = tv.namen[0] ?? 'de tv';
+    if (!sessie) throw new FilmFout(409, `Jellyfin op ${naam} meldde zich niet. Er is niets gestart. Open Jellyfin op die tv en vraag het nog eens.`);
+    const { titel } = await this.start(jf, sessie, id);
+    // De opdracht aannemen is nog geen beeld: even kijken of er echt iets speelt.
+    for (let i = 0; i < 4; i++) {
+      await pauze();
+      if ((await sessies()).some((s) => s.id === sessie.id && s.speelt)) return { tv: naam, titel, bevestigd: true };
+    }
+    return { tv: naam, titel, bevestigd: false };
+  }
+
+  private async start(jf: Verbinding, tv: { id: string; naam: string; gebruiker: string | null }, id: string): Promise<{ tv: string; titel: string }> {
     const item = await this.afspeelbaar(jf, id, tv.gebruiker ?? (await this.beheerder(jf)));
     const opdracht = new URLSearchParams({ playCommand: 'PlayNow', itemIds: item.id });
     if (item.positie > 0) opdracht.set('startPositionTicks', String(item.positie));

@@ -599,11 +599,26 @@ app.get('/api/afval', async (_request, reply) => {
 });
 
 // Het gereedschap van de handelende AI (handelen.ts): gewone opdrachten, films zoeken en afspelen, tv-apps.
-const wacht = (ms: number) => new Promise((r) => setTimeout(r, ms));
-async function eersteTv() {
-  const tvs = (await huis.tvRemotes()).filter((t) => t.bereikbaar);
-  // De echte afstandsbediening (remote.*) zet de tv ook aan; die gaat voor.
-  return tvs.find((t) => t.id.startsWith('remote.')) ?? tvs[0] ?? null;
+/** De tv's met een afstandsbediening in Home Assistant. De vaste tv (ATLAS_TV, anders die van Vince) staat vooraan. */
+async function tvLijst() {
+  const vast = (process.env.ATLAS_TV?.trim() || 'vince').toLowerCase();
+  const echt = await huis.tvRemotes();
+  const eigen = metEigenNamen(echt);
+  const tvs = echt.map((t, i) => ({ ...t, naam: eigen[i].naam, namen: [...new Set([eigen[i].naam, t.naam])] }));
+  const voorop = (t: (typeof tvs)[number]) => Number(t.namen.some((n) => n.toLowerCase().includes(vast)));
+  // Een echte afstandsbediening (remote.*) zet de tv ook aan; die gaat voor.
+  return tvs.sort((x, y) => voorop(y) - voorop(x) || Number(y.id.startsWith('remote.')) - Number(x.id.startsWith('remote.')));
+}
+/** De genoemde tv, of de vaste. Een onbekende naam geeft een fout: niet zomaar een andere tv aanzetten. */
+async function kiesTv(naam?: string) {
+  const tvs = await tvLijst();
+  if (!tvs.length) throw new Error('Ik vind geen tv in Home Assistant.');
+  const vlak = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/\b(?:de|tv|op|in|mijn|van)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  const gezocht = naam ? vlak(naam) : '';
+  const tv = gezocht ? tvs.find((t) => t.namen.some((n) => vlak(n) === gezocht)) : tvs[0];
+  if (!tv) throw new Error(`Ik ken geen tv "${naam}". Wel: ${tvs.map((t) => t.naam).join(', ')}.`);
+  if (!tv.bereikbaar) throw new Error(`${tv.naam} is niet bereikbaar. Er is niets gestart.`);
+  return { ...tv, andere: tvs.filter((t) => t.id !== tv.id).flatMap((t) => t.namen) };
 }
 function gereedschap(): Gereedschap {
   const bron = {
@@ -621,34 +636,18 @@ function gereedschap(): Gereedschap {
       if (!term) return [];
       return (await films.zoek(term)).items.map((t) => ({ titel: t.titel, jaar: t.jaar, soort: t.soort, staat: t.staat, ...(t.jellyfin ? { id: t.jellyfin } : {}) }));
     },
-    speelFilm: async (id) => {
+    speelFilm: async (id, naam) => {
       if (!speelVerzoek({ id })) throw new Error('Onbekende titel');
-      try {
-        return await films.speel(id);
-      } catch (fout) {
-        // Staat Jellyfin nog niet open op de tv: openen en wachten tot hij zich meldt, hooguit een halve minuut.
-        if (!(fout instanceof FilmFout) || fout.status !== 409) throw fout;
-        const tv = await eersteTv();
-        if (!tv) throw new Error('Ik vind geen tv om Jellyfin op te openen. Open Jellyfin zelf op de tv.');
-        await huis.tvOpenApp(tv.id, 'jellyfin');
-        for (let i = 0; i < 15; i++) {
-          await wacht(2000);
-          try {
-            return await films.speel(id);
-          } catch (opnieuw) {
-            if (!(opnieuw instanceof FilmFout) || opnieuw.status !== 409) throw opnieuw;
-          }
-        }
-        throw new Error('Jellyfin op de tv reageerde niet op tijd. Staat de tv aan?');
-      }
+      const tv = await kiesTv(naam);
+      return films.speelOpTv(id, { namen: tv.namen, andere: tv.andere, open: () => huis.tvOpenApp(tv.id, 'jellyfin') });
     },
-    tvApp: async (naam) => {
-      if (!Object.hasOwn(TV_APPS, naam)) throw new Error('Die app ken ik niet op de tv');
-      const tv = await eersteTv();
-      if (!tv) throw new Error('Ik vind geen tv.');
-      await huis.tvOpenApp(tv.id, naam as TvApp);
-      return `${naam} gaat open op ${tv.naam}.`;
+    tvApp: async (app, naam) => {
+      if (!Object.hasOwn(TV_APPS, app)) throw new Error('Die app ken ik niet op de tv');
+      const tv = await kiesTv(naam);
+      await huis.tvOpenApp(tv.id, app as TvApp);
+      return `${app} gaat open op ${tv.naam}.`;
     },
+    tvs: async () => (await tvLijst()).map((t) => t.naam),
     tvApps: Object.keys(TV_APPS),
     weet: watAtlasWeet,
     namen: async () => {
