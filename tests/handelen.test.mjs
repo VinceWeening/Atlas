@@ -18,7 +18,7 @@ const server = http.createServer((req, res) => {
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 process.env.OLLAMA_URL = `http://127.0.0.1:${server.address().port}`;
 delete process.env.ANTHROPIC_API_KEY;
-const { handel, kiesTitel } = await import('../server/dist/handelen.js');
+const { belooft, handel, kiesTitel } = await import('../server/dist/handelen.js');
 test.after(() => server.close());
 
 const film = (titel, jaar, id) => ({ titel, jaar, soort: 'film', staat: id ? 'beschikbaar' : 'nieuw', ...(id ? { id } : {}) });
@@ -140,4 +140,25 @@ test('hele route: Jellyfin openen op de tv, wachten tot hij er is, daar starten 
   } finally {
     globalThis.fetch = echt;
   }
+});
+
+test('"ik start de film" zonder iets te doen: het model moet het alsnog doen, anders zegt Atlas eerlijk dat het niet lukte', async () => {
+  const zin = 'ik heb zin om een film te kijken kan je iron man aan zetten op de tv';
+  const opties = { gesproken: true, overMij: '', cloud: false, gesprek: [] };
+  let gestart = [];
+  stappen = [{ content: 'Ik start Iron Man op de tv.' }, speel, { content: 'Iron Man speelt nu op tv Vince.' }];
+  const goed = await handel(zin, gereedschap(gestart), opties);
+  assert.deepEqual(gestart, ['a']);
+  assert.equal(goed.tekst, 'Iron Man speelt nu op tv Vince.');
+  gestart = [];
+  stappen = [{ content: 'Ik start Iron Man op de tv.' }, { content: 'Ik start Iron Man op de tv.' }];
+  const fout = await handel(zin, gereedschap(gestart), opties);
+  assert.equal(fout.gedaan, false);
+  assert.match(fout.tekst, /niets gestart/);
+});
+
+test('wat een belofte is en wat niet', () => {
+  for (const a of ['ik start Iron Man (2008) op de tv.', 'Ik zet de lamp aan.', 'Prima! Iron Man speelt nu op de tv. Geniet!', 'Ik heb de film gestart.']) assert.equal(belooft(a, 'ja'), true, a);
+  for (const a of ['Zal ik Iron Man starten?', 'Er is niets gestart.', 'Titanic zit niet in de bibliotheek.', 'Het wordt morgen 8 graden.']) assert.equal(belooft(a, 'ja'), false, a);
+  assert.equal(belooft('De lamp staat aan.', 'staat de lamp aan'), false);
 });

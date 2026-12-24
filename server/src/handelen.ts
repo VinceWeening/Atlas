@@ -159,7 +159,8 @@ export async function handel(zin: string, g: Gereedschap, opties: { gesproken: b
   const systeem = [
     'Je bent Atlas, de assistent van Vince, thuis in Heiloo. Je spreekt Nederlands, kort en vriendelijk, zoals een slimme huisgenoot.',
     'Je mag zelf dingen in huis doen met het gereedschap dat je hebt. Bedenk wat Vince echt wil en doe dat in zo weinig stappen als nodig.',
-    'Voorbeeld: "ik heb zin in een film, zet Iron Man aan" = speel_op_tv("Iron Man"). Vraag niet eerst om bevestiging: wil Vince iets kijken en noemt hij een titel, start die dan meteen. Zegt hij "ja" op een vraag van jou, voer dan uit wat je voorstelde. Past het, dan mag je het licht sfeervol maken met een scène als "filmavond" of door te dimmen, maar alleen als Vince daar om vraagt of het duidelijk bij de vraag past.',
+    'Er gebeurt alleen iets als je het gereedschap aanroept. Zeggen dat je iets doet is niet genoeg: roep eerst het gereedschap aan en antwoord pas daarna.',
+    'Wil Vince iets kijken en noemt hij een titel, roep dan meteen speel_op_tv aan, ook als het in een langere zin zit. Vraag niet eerst om bevestiging. Zegt hij "ja" op een vraag van jou, roep dan het gereedschap aan voor wat je voorstelde. Past het, dan mag je het licht sfeervol maken met een scène als "filmavond" of door te dimmen, maar alleen als Vince daar om vraagt of het duidelijk bij de vraag past.',
     'Zeg welke titel je startte. Staat een titel niet in de bibliotheek, zeg dat dan en dat hij hem kan aanvragen bij Media. Vraag zelf nooit iets aan.',
     'Je praat met Vince zelf: zeg "je", nooit "Vince kan".',
     'Sloten, alarm, camera\'s en verwarming bedien je nooit; daar heb je ook geen gereedschap voor.',
@@ -239,6 +240,20 @@ async function ollamaWakker() {
 
 type OllamaBericht = { role: 'system' | 'user' | 'assistant' | 'tool'; content: string; tool_calls?: { function: { name: string; arguments: Record<string, unknown> } }[]; tool_name?: string };
 
+/**
+ * Zegt het antwoord dat er iets gebeurt? Een klein model antwoordt soms "ik start de film" zonder het gereedschap aan te
+ * roepen. Een vraag ("zal ik de film starten?") of een vraag van Vince ("wat speelt er nu?") telt niet mee.
+ */
+export function belooft(antwoord: string, zin: string) {
+  if (/^\s*(?:wat|welke|wie|waar|wanneer|hoe|hoeveel|waarom|is|zijn|staat|staan|speelt|heb)\b/i.test(zin)) return false;
+  return (antwoord.match(/[^.!?\n]+[.!?]?/g) ?? []).some(
+    (deel) =>
+      !deel.endsWith('?') &&
+      !/\b(?:niet|geen|niets)\b/i.test(deel) &&
+      /\bik (?:start|speel|zet|doe|open|dim|schakel|ga)\b|\b(?:start|speel|zet|doe|open|dim|schakel|ga) ik\b|\bik heb\b.*\b(?:gestart|aangezet|uitgezet|geopend|gedimd|opgezet)\b|\b(?:speelt|start|begint|gaat|staat) (?:nu|op|aan|uit|open|zo|meteen)\b|\b(?:is|wordt) (?:nu )?(?:gestart|aangezet|uitgezet|geopend)\b/i.test(deel),
+  );
+}
+
 /** Dezelfde aanpak met de lokale AI. null als Ollama niet bereikbaar is of niets zinnigs teruggeeft. */
 async function handelLokaal(systeem: string, zin: string, g: Gereedschap, opties: { gesproken: boolean; gesprek: { vraag: string; antwoord: string }[] }): Promise<Gehandeld | null> {
   const lijst = tools(g).map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.input_schema } }));
@@ -251,6 +266,8 @@ async function handelLokaal(systeem: string, zin: string, g: Gereedschap, opties
     { role: 'user', content: zin },
   ];
   let gedaan = false;
+  let herinnerd = false;
+  let misging = '';
   try {
     for (let ronde = 0; ronde < MAX_RONDES; ronde++) {
       const antwoord = await fetch(`${ollama}/api/chat`, {
@@ -266,16 +283,24 @@ async function handelLokaal(systeem: string, zin: string, g: Gereedschap, opties
       if (!oproepen.length) {
         const tekst = bericht.content.replace(/<think>[\s\S]*?<\/think>/g, '').replace(/\*\*|__|[#`]/g, '').trim();
         if (!tekst) return null;
+        if (!gedaan && belooft(tekst, zin)) {
+          // Nooit een belofte doorgeven die niet waar is: één keer terugsturen, en anders eerlijk zijn.
+          if (herinnerd) return { tekst: misging || 'Dat is niet gelukt, er is niets gestart. Probeer het nog eens.', gedaan, ai: true, bron: 'lokaal' };
+          herinnerd = true;
+          berichten.push({ role: 'assistant', content: tekst }, { role: 'user', content: 'Er is nog niets gebeurd: je hebt geen gereedschap aangeroepen. Roep nu het juiste gereedschap aan voor mijn vraag.' });
+          continue;
+        }
         return { tekst: opties.gesproken ? tekst.replace(/\s+/g, ' ') : tekst, gedaan, ai: true, bron: 'lokaal' };
       }
       berichten.push({ role: 'assistant', content: bericht.content ?? '', tool_calls: oproepen });
       for (const o of oproepen) {
         const u = await voerToolUit(g, o.function.name, o.function.arguments ?? {});
         gedaan ||= u.gedaan;
+        if (u.fout) misging = u.tekst;
         berichten.push({ role: 'tool', tool_name: o.function.name, content: u.fout ? `Fout: ${u.tekst}` : u.tekst });
       }
     }
-    return gedaan ? { tekst: 'Gedaan.', gedaan, ai: true, bron: 'lokaal' } : null;
+    return gedaan ? { tekst: 'Gedaan.', gedaan, ai: true, bron: 'lokaal' } : misging ? { tekst: misging, gedaan, ai: true, bron: 'lokaal' } : null;
   } catch {
     return gedaan ? { tekst: 'Gedaan, maar ik kon het niet afronden.', gedaan, ai: true, bron: 'lokaal' } : null;
   }
