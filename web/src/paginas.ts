@@ -2,7 +2,7 @@
 import { cameraInstelling } from './huis-ui';
 import { lampSchuiven, schuiftNu, type LampDelen } from './lamp';
 import { meldFout, post } from './melding';
-import { maakCamerabeeld } from './camerabeeld';
+import { maakVloeiendbeeld, vloeiendAan, zetVloeiend } from './livebeeld';
 import { vervangMetFocus } from './dom';
 import { mediaBediening, mediaBezig, type MediaDelen } from './media';
 
@@ -320,7 +320,7 @@ export function maakCameras() {
   let alle = false;
   try { alle = localStorage.getItem('atlas-camera-indeling') === 'alle'; } catch { /* Optioneel. */ }
   const raster = maak('div', 'camera-multiview');
-  let laden: { camera: Camera; beeld: ReturnType<typeof maakCamerabeeld> }[] = [];
+  let laden: { camera: Camera; beeld: ReturnType<typeof maakVloeiendbeeld> }[] = [];
   const consoleVak = maak('div', 'camera-console');
   const hoofd = maak('section', 'gl camera-hoofd');
   const kop = maak('div', 'kop');
@@ -338,12 +338,12 @@ export function maakCameras() {
   const keuzes = maak('nav', 'camera-keuzes');
   keuzes.setAttribute('aria-label', 'Kies een camera');
   consoleVak.append(hoofd, keuzes);
-  const hoofdLader = maakCamerabeeld(hoofdBeeld, status, leeg);
+  const hoofdLader = maakVloeiendbeeld(hoofdBeeld, status, leeg);
   const grootStatus = maak('p', 'camera-beeld-status');
   const beeldVak = maak('div', 'camera-groot-vak');
   grootBeeld.replaceWith(beeldVak);
   beeldVak.append(grootBeeld, grootStatus);
-  const grootLader = maakCamerabeeld(grootBeeld, grootStatus);
+  const grootLader = maakVloeiendbeeld(grootBeeld, grootStatus);
 
   function kies(id: string) {
     const camera = cameras.find((c) => c.id === id);
@@ -361,6 +361,8 @@ export function maakCameras() {
     if (!camera) return;
     open = camera;
     grootNaam.textContent = camera.naam;
+    // Achter het grote venster hoeft niets door te lopen.
+    pauzeer();
     grootLader.zet(camera);
     optiesVak.replaceChildren(maak('p', 'muted klein', 'Instellingen laden…'));
     groot.showModal();
@@ -368,7 +370,25 @@ export function maakCameras() {
   }
   grootKnop.addEventListener('click', () => openGroot());
   vergroten.addEventListener('click', () => openGroot());
-  groot.addEventListener('close', () => grootLader.zet(null));
+  groot.addEventListener('close', () => { grootLader.zet(null); ververs(); });
+
+  function pauzeer() {
+    hoofdLader.pauze();
+    laden.forEach(({ beeld }) => beeld.pauze());
+  }
+  // Een lopende stream stopt zodra niemand kijkt: ander scherm of venster weg.
+  setInterval(() => {
+    const zichtbaar = document.visibilityState === 'visible';
+    if (!zichtbaar || document.getElementById('pagina-cameras')!.hidden) pauzeer();
+    if (!zichtbaar) grootLader.pauze();
+  }, 1000);
+  const vloeiendKnop = document.querySelector<HTMLButtonElement>('#camera-vloeiend')!;
+  vloeiendKnop.setAttribute('aria-pressed', String(vloeiendAan()));
+  vloeiendKnop.addEventListener('click', () => {
+    zetVloeiend(!vloeiendAan());
+    vloeiendKnop.setAttribute('aria-pressed', String(vloeiendAan()));
+    ververs();
+  });
 
   function zet(cameraLijst: Camera[]) {
     if (JSON.stringify(cameraLijst.map(({id,naam}) => [id,naam])) === JSON.stringify(cameras.map(({id,naam}) => [id,naam])) && lijst.childElementCount) return;
@@ -391,7 +411,7 @@ export function maakCameras() {
       kaart.append(maak('strong', undefined, camera.naam), beeldVak, melding);
       kaart.addEventListener('click', () => { kies(camera.id); openGroot(camera.id); });
       raster.append(kaart);
-      return { camera, beeld: maakCamerabeeld(foto, melding) };
+      return { camera, beeld: maakVloeiendbeeld(foto, melding, undefined, { mjpeg: false }) };
     });
     const vorigeFilter = filter.value;
     filter.replaceChildren(new Option('Alle camera’s', ''), ...cameras.map((camera) => new Option(camera.naam, camera.id)));
@@ -418,7 +438,7 @@ export function maakCameras() {
 
   function ververs() {
     if (document.visibilityState !== 'visible' || document.getElementById('pagina-cameras')!.hidden) return;
-    if (terugkijken) return;
+    if (terugkijken || groot.open) return;
     if (breed.matches && alle && cameras.length > 1) laden.forEach(({ beeld }) => beeld.ververs());
     else hoofdLader.ververs();
   }

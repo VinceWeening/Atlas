@@ -27,11 +27,15 @@ De pc-app bewaart geen inloggegevens. Hij opent alleen de pagina van de server. 
 
 ### 2. Windows-app
 
-1. Ga op GitHub naar Actions › "Windows-app" › de laatste groene run › download `atlas-windows-installer`.
-2. Pak het zip-bestand uit en installeer het `.msi`-bestand.
+1. Download op GitHub bij [Releases](https://github.com/VinceWeening/Atlas/releases/latest) het bestand dat eindigt op `-setup.exe`. Dat hoeft maar één keer.
+2. Open het bestand en installeer Atlas.
 3. Bij de eerste start vraagt Atlas om het server-adres, bijvoorbeeld `http://zimaos:8790` (de Tailscale-naam van je ZimaOS).
 
 Daarna start Atlas met Windows mee, stil in het systeemvak. Klik op het icoon om het venster te openen. Sluiten verstopt het venster; echt afsluiten gaat via het menu van het icoon. Daar kun je ook het server-adres wijzigen.
+
+Bijwerken gaat vanaf versie 0.3 in de app: tandwiel › Updates › **Zoeken naar update**, of dezelfde regel in het systeemvak-menu. Na elke samengevoegde wijziging in `desktop/` zet GitHub Actions een uitgave klaar. De app haalt daar de nieuwste installer op, vergelijkt het controlegetal (SHA-256) van GitHub, installeert en opent opnieuw. De tests hiervan draai je met `cargo test` in `desktop/src-tauri`.
+
+Het venster heeft geen Windows-rand. De knoppen voor minimaliseren, vergroten en sluiten staan in de kop van Atlas zelf; aan elk leeg stuk van die kop versleep je het venster en met dubbelklikken vergroot je het (`desktop/src-tauri/src/balk.js`). Rechtsklik op het icoon in het systeemvak opent een eigen menu (`desktop/start/menu.html`). Alle iconen maak je opnieuw met `python web/icoon/maak-iconen.py`.
 
 ## Home Assistant koppelen
 
@@ -48,6 +52,16 @@ Atlas vraagt zelf aan Home Assistant welke ruimtes, lampen, temperatuursensoren,
 Lampen verschijnen in de kamer waaraan ze in Home Assistant zijn toegewezen. De plattegrond koppelt een kamer op naam (bijvoorbeeld "Woonkamer" of "Keuken"); kamers die niet op de plattegrond staan kies je in de keuzelijst van het kamerpaneel. Lampen zonder ruimte staan onder "Overige lampen".
 
 Dimbare lampen krijgen een schuifje voor de helderheid, en lampen die warm en koel wit kunnen een tweede schuifje daarvoor. Bij het grote camerabeeld (scherm Camera's) staan de instellingen van de camera zelf: alles wat Home Assistant bij die camera heeft, zoals IR-licht, dag/nacht-stand, spotlight, sirene en de schakelaars van Frigate (detectie, opnemen). Knoppen die een camera herstarten, resetten of bijwerken laat Atlas bewust weg.
+
+## Vloeiend camerabeeld
+
+Bij **Camera's** staat de knop **Vloeiend beeld** (per apparaat, standaard aan). Atlas kiest zelf de beste bron en zet die onder het beeld:
+
+- **Live · video**: de videostream van go2rtc (onderdeel van Frigate), met de volle beeldsnelheid van de camera en bijna zonder extra belasting. Hiervoor moet de camera in Frigate onder `go2rtc: streams:` staan, met dezelfde naam als de camera. Lukt video niet met H.265, zet de camera dan op H.264.
+- **Live**: bewegende JPEG's van Frigate (tot de `detect`-fps, hooguit 8) of van Home Assistant.
+- **Momentopname**: losse foto's, als geen van beide lukt of de knop uit staat.
+
+Een stream loopt alleen zolang je ernaar kijkt. Bij **Alle camera's** krijgen de tegels alleen de videostream.
 
 ## Ledpaneel
 
@@ -83,12 +97,12 @@ Atlas kijkt elke vijf seconden of Frigate iets nieuws heeft gezien en stuurt een
 
 1. Atlas zoekt Frigate zelf op poort 5000: als container `frigate`, op de server waar Atlas draait en op de machine van Home Assistant. Vindt Atlas hem niet (het tandwiel zegt het dan), vul dan bij de app Atlas in ZimaOS `FRIGATE_URL` in, bijvoorbeeld `http://192.168.1.10:5000`. Poort 5000 is de interne poort zonder inlog.
 2. Open het tandwiel in Atlas. Onder **Meldingen** kies je:
-   - **Pc**: een Windows-melding via de Atlas-app, ook als het venster in het systeemvak staat.
+   - **Zwevende melding op de pc**: een glazen Atlas-kaart rechtsonder over je scherm, met het beeld van de gebeurtenis en daarna elke seconde het live beeld van die camera. Hij ligt boven alles (ook boven een film of spel in venstermodus), pakt je muis of toetsenbord niet af, en sluit vanzelf na de pop-upduur. Muis erop houdt hem vast, **Bekijk** opent Camera's in Atlas.
    - **Telefoon**: een melding via de Home Assistant-app. Kies je telefoon in de lijst; daar staat elke telefoon met de Home Assistant-app die aan Home Assistant gekoppeld is.
    - Welke dingen een melding geven (standaard alleen personen), welke camera's meedoen en hoe lang een camera daarna stil blijft.
-3. Druk op **Testmelding** om te zien of alles aankomt.
+3. Druk op **Testmelding** om te zien of alles aankomt. De zwevende kaart test je met rechtsklik op het Atlas-icoon in het systeemvak › **Testmelding** (in het tandwiel staat Atlas zelf vooraan, dan toont de pagina de melding).
 
-Windows-meldingen werken vanaf deze versie van de Windows-app; installeer de nieuwe installer uit GitHub Actions eenmalig opnieuw. De app haalt meldingen op via een `http://`-adres (zoals via Tailscale). Staat het venster open en vooraan, dan verschijnt de melding in Atlas zelf.
+De zwevende melding werkt vanaf deze versie van de Windows-app; installeer de nieuwe installer uit GitHub Actions eenmalig opnieuw. Hij werkt via het Tailscale-adres en via atlas.poulekings.nl (de app gebruikt dan je Cloudflare-inlog uit het Atlas-venster). Staat het Atlas-venster open en vooraan, dan verschijnt de melding in Atlas zelf. Een spel in exclusief volledig scherm laat geen vensters over zich heen; kies daar randloos venster.
 
 ## Blokken voor je server-apps
 
@@ -167,7 +181,7 @@ Atlas begrijpt een vaste set zinnen en bedient alleen lampen, schakelaars en sc�
 Met een eigen Whisper (spraak naar tekst) en Ollama (lokale AI) werkt spraak ook in de Windows-app, blijft je stem thuis, en kun je Atlas gewone vragen stellen. Beide staan klaar in `docker-compose.ai.yml`, als aparte app naast Atlas:
 
 1. ZimaOS: App Store › Eigen app installeren › `docker-compose.ai.yml` importeren. Dat zijn twee containers, `atlas-ollama` en `atlas-whisper`, met een geheugengrens van 3 GB en 1,5 GB.
-2. Zet bij Atlas `WHISPER_URL` op `http://host.docker.internal:8000` en `OLLAMA_URL` op `http://host.docker.internal:11434`, en start Atlas opnieuw.
+2. Zet bij Atlas `WHISPER_URL` op `http://host.docker.internal:8002` en `OLLAMA_URL` op `http://host.docker.internal:11434`, en start Atlas opnieuw.
 3. Atlas haalt de modellen de eerste keer zelf op (samen ruim 2 GB). Tandwiel › Koppelingen laat zien of dat nog bezig is.
 
 Kijk bij Tandwiel › Koppelingen › **Ruimte voor spraak en AI** of het past: Atlas meet het vrije geheugen en de schijf van de server en zegt welk model erin past. Past `qwen2.5:3b` niet, zet dan `OLLAMA_MODEL` op `qwen2.5:1.5b`. Na tien minuten zonder vragen geeft Ollama het geheugen weer vrij. Uitzetten kan altijd: stop de app `atlas-ai`, of zet in het tandwiel bij **Spraak en AI** de vragen of het hardop antwoorden uit.
@@ -200,12 +214,12 @@ Tandwiel › Koppelingen › **Wat Atlas vindt** laat per onderdeel zien of het 
 ## Thuis en weg, vertrekhulp en afval
 
 - **Thuis en weg** (tandwiel › Meldingen, staat uit): Atlas volgt de personen in Home Assistant. Gaat de laatste weg terwijl er lampen branden, dan krijg je op je telefoon één melding met de knop *Alles uit*. Atlas hoort die knop via de websocket van Home Assistant. Met *Camera's alleen als je weg bent* blijft je telefoon stil als er iemand thuis is (de pc meldt altijd).
-- **Vertrekhulp**: voor je volgende afspraak met een locatie rekent Atlas terug met de reistijd uit tandwiel › Data (een vaste tijd, of per plek zoals `Xafax = 25`). De regen komt van Buienradar voor Heiloo (andere plek: `ATLAS_LAT` en `ATLAS_LON`).
+- **Vertrekhulp**: voor je volgende afspraak met een locatie rekent Atlas terug met de reistijd uit tandwiel › Agenda en mail (een vaste tijd, of per plek zoals `Xafax = 25`). De regen komt van Buienradar voor Heiloo (andere plek: `ATLAS_LAT` en `ATLAS_LON`).
 - **Afvalkalender**: installeer in Home Assistant de integratie *Afvalwijzer* (kies HVC voor Heiloo) of *Waste Collection Schedule*. Atlas vindt de sensoren zelf en zet de ophaaldagen van vandaag tot overmorgen bij Belangrijk; 's avonds staat erbij wat er morgen aan de straat moet.
 
 ## Het tandwiel
 
-Het tandwiel heeft tabbladen: Scherm, Data, Meldingen, Knoppen en Koppelingen.
+Het tandwiel heeft de onderdelen Algemeen, Onderdelen, Agenda en mail, Meldingen, Spraak en AI, Koppelingen en Updates. Bij Algemeen staat **Donker in de avond**: standaard is Atlas van 22:00 tot 07:00 donker, per apparaat in te stellen.
 
 - **Blokken**: zet elk blok aan of uit, ook het huis. Staat het huis uit, dan gaat het naar de achtergrond; met de knop "Huis" bovenin haal je het weer naar voren.
 - **Startscherm**: kies per apparaat Vandaag, Huis, Camera's of Media. Standaard is dat Vandaag; een oude keuze voor Thuis of Overzicht opent ook op Vandaag.

@@ -8,6 +8,7 @@ import './bediening.css';
 import { bijElkaar, isTv, cameraInstelling, hoofdApparaten } from './huis-ui';
 import { maakRegels } from './regeleditor';
 import './uiterlijk';
+import './schuifbalk';
 import { vervangMetFocus } from './dom';
 import { instellingen, openInstellingen, type Instellingen } from './instellingen';
 import { lampSchuiven, schuiftNu } from './lamp';
@@ -17,6 +18,7 @@ import { begroeting } from './glans';
 import { tekenLucht } from './lucht';
 import { garminKaart, haalGarmin, meting, type Garmin } from './garmin';
 import { startOpdracht } from './opdracht';
+import { startHeyAtlas } from './heyatlas';
 import { maakMediaBlok } from './media';
 import { maakFilmZoeken } from './films';
 import { maakTvBediening } from './tv';
@@ -375,7 +377,7 @@ function tekenVandaag() {
   if (staat.scherm === 'vandaag') huisbord.teken();
 }
 
-$('briefing-aanpassen').addEventListener('click', () => openInstellingen('scherm'));
+$('briefing-aanpassen').addEventListener('click', () => openInstellingen('onderdelen'));
 
 // ---------------------------------------------------------------------------------------------------------------
 // Huis
@@ -988,6 +990,19 @@ const opdracht = startOpdracht({
   hardop: () => staat.inst?.assistent?.hardop !== false,
 });
 $('vraag-atlas').addEventListener('click', () => opdracht.open());
+
+// "Hey Atlas": per apparaat aan te zetten in het tandwiel › Spraak en AI. Staat Atlas niet vooraan, dan komt er in de
+// Windows-app een kleine luisterbol over je scherm; in een browser zie je het als je terugkomt.
+const luisterbol = (staat: string, tekst = '', vraag = '') => void window.atlasApp?.luisterbol?.(staat, tekst, vraag)?.catch(() => {});
+startHeyAtlas({
+  praat: opdracht.praat,
+  opname: (wav) => opdracht.naWekwoord(wav, luisterbol),
+  staat: (s) => {
+    if (s !== 'luistert') return;
+    if (document.visibilityState === 'visible' && document.hasFocus()) opdracht.toonLuisteren();
+    else luisterbol('luistert', 'Ik luister…');
+  },
+});
 
 document.addEventListener('keydown', (e) => {
   if (staat.inst?.blokken.sneltoetsen === false || e.ctrlKey || e.metaKey || e.altKey) return;

@@ -402,7 +402,7 @@ a.mailregel:hover strong { color: var(--ijs-licht); }
 .camera-opties .schuif { flex-basis: 100%; }
 .camera-opties .keuze { max-width: 140px; }
 @media (max-width: 900px) { .camera-groot-inhoud { grid-template-columns: 1fr; } }
-#camera-groot-beeld { width: 100%; max-height: calc(100vh - 200px); object-fit: contain; border-radius: var(--r-rij); display: block; background: var(--vlak-1); }
+#camera-groot-beeld, .camera-groot-vak .camera-live-beeld { width: 100%; max-height: calc(100vh - 200px); object-fit: contain; border-radius: var(--r-rij); display: block; background: var(--vlak-1); }
 
 /* Terugkijken */
 .opnames { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 16px; }

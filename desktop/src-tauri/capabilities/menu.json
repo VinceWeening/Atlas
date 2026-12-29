@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "menu",
+  "description": "Het systeemvak-menu: een keuze doorgeven en bijwerken",
+  "windows": ["menu"],
+  "permissions": ["allow-menu-keuze", "allow-update-zoek", "allow-update-installeer"]
+}
