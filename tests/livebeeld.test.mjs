@@ -12,6 +12,9 @@ test('vindt de Frigate-camera bij een camera uit Home Assistant', () => {
   assert.equal(frigateNaam('camera.voordeur_fluent', ['voordeur']), 'voordeur');
   assert.equal(frigateNaam('camera.cam_2', ['Cam-2']), 'Cam-2');
   assert.equal(frigateNaam('camera.tuin_achter', ['tuin']), null);
+  // Zo heten de camera's thuis: Reolink in Home Assistant, camera_1 t/m camera_3 in Frigate.
+  assert.equal(frigateNaam('camera.cam_1_mainstream', ['camera_1', 'camera_2']), 'camera_1');
+  assert.equal(frigateNaam('camera.cam_3_substream', ['camera_1', 'camera_2']), null);
 });
 
 test('geeft de websocket en de MJPEG van Frigate door, en weigert een andere herkomst', async (t) => {
