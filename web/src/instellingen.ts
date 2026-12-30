@@ -2,7 +2,7 @@
 import { meldFout } from './melding';
 import { isAvond, kiesUiterlijk, uiterlijk, type Thema } from './uiterlijk';
 import { leesTijd } from './tijdveld';
-import { heyAtlasAan, heyAtlasBediening, kanHeyAtlas } from './heyatlas';
+import { doorpratenAan, heyAtlasAan, heyAtlasBediening, kanHeyAtlas, zetDoorpraten } from './heyatlas';
 
 type Scherm = 'vandaag' | 'huis' | 'cameras' | 'media';
 declare global {
@@ -512,6 +512,7 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
       assistent.append(
         schakelaarRij('Hey Atlas op dit apparaat', heyAtlasAan(), async (aan) => hey.zet(aan), 'Luistert hier op het apparaat zelf. Pas na “Hey Atlas” gaat er iets naar je server'),
         heyStatus,
+        schakelaarRij('Doorpraten', doorpratenAan(), async (aan) => zetDoorpraten(aan), 'Na een antwoord luistert Atlas nog even zonder “Hey Atlas”. Zeg “stop” om hem te onderbreken, “dankjewel” om af te sluiten'),
       );
     }
     // Over mij: een paar regels die de AI bij elke vraag meekrijgt. Blijft op de server.

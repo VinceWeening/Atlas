@@ -831,6 +831,15 @@ dialog[open]::backdrop { opacity: 1; transition-duration: var(--duur-midden); tr
 .opdracht-antwoord[data-soort="denkt"] { color: var(--gedempt); animation: denkt 1.4s ease-in-out infinite; }
 @keyframes denkt { 50% { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { .opdracht-antwoord[data-soort="denkt"] { animation: none; } }
+/* Doorlopend gesprek: vaste opdrachten kort met een vinkje, een antwoord dat nog binnenkomt zacht knipperend, en een stopknop. */
+.opdracht-ai-kort { color: var(--gedempt); }
+.opdracht-ai-kort[data-gedaan]::before { content: '✓'; margin-right: 8px; color: var(--ijs); }
+.opdracht-ai[data-bezig]:empty::after, .opdracht-ai[data-bezig] { color: var(--gedempt); }
+.opdracht-onderbroken { color: var(--gedempt); font-size: 0.85em; }
+.opdracht-stop { display: flex; width: fit-content; align-items: center; gap: 8px; margin: 4px auto 10px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--rand); background: transparent; color: var(--tekst); font: inherit; font-size: var(--t-klein, 13px); cursor: pointer; }
+.opdracht-stop:hover { border-color: var(--ijs); }
+.opdracht-stop:focus-visible { outline: 2px solid var(--ijs); outline-offset: 2px; }
+.opdracht-stop[hidden] { display: none; }
 /* Het gesprek met de AI: vraag klein en gedempt, antwoord in gewone tekst, alinea's blijven staan. Lang = scrollen. */
 .opdracht-gesprek { max-height: min(52vh, 460px); overflow-y: auto; overscroll-behavior: contain; }
 .opdracht-gesprek:empty { display: none; }

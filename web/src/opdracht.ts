@@ -12,6 +12,10 @@ type Antwoord = {
   bronnen?: { titel: string; url: string }[];
 };
 type Beurt = { vraag: string; antwoord: string };
+/** Een beurt in het lopende gesprek. Ook vaste opdrachten ("lampen uit") staan erin, zodat "en de keuken?" daarna klopt. */
+type GesprekBeurt = Beurt & { soort: 'ai' | 'opdracht'; gedaan?: boolean; bron?: Antwoord['bron']; bronnen?: Antwoord['bronnen']; bezig?: boolean; status?: string; onderbroken?: boolean };
+// Zoveel beurten gaan mee naar de server; die kiest zelf hoeveel hij gebruikt.
+const MEE_NAAR_SERVER = 10;
 // Na tien minuten stilte begint een nieuw gesprek; dan gaat een losse vraag niet meer over het vorige onderwerp.
 const GESPREK_DUUR = 10 * 60_000;
 type Opties = {
@@ -24,6 +28,8 @@ type Opties = {
   tips: () => string[];
   /** Of een antwoord hardop mag als je iets zei (tandwiel › Spraak en AI). */
   hardop: () => boolean;
+  /** Na een gesproken antwoord (uitgesproken of alleen getoond): Atlas mag nog even verder luisteren. */
+  naAntwoord?: (antwoord: string) => void;
 };
 
 type Herkenning = {
@@ -48,6 +54,7 @@ const kanOpnemen = !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorde
 export const kanSpraak = !!HerkenningKlasse || kanOpnemen;
 
 import { zonderWekwoord } from './wekwoord-logica';
+import { isAfsluiter, isEchteZin, regelLezer, zinnenSplitser } from './gesprek-logica';
 
 /** Hoe het gaat na "Hey Atlas", voor de luisterbol over het scherm als Atlas zelf niet vooraan staat. */
 export type BolStaat = 'luistert' | 'denkt' | 'antwoord' | 'fout' | 'weg';
@@ -61,7 +68,10 @@ export function startOpdracht(opties: Opties) {
   const tips = $('opdracht-tips');
   const mic = $<HTMLButtonElement>('opdracht-mic');
   const log = $('opdracht-gesprek');
-  const gesprek: (Beurt & { bron?: Antwoord['bron']; bronnen?: Antwoord['bronnen'] })[] = [];
+  const stopKnop = $<HTMLButtonElement>('opdracht-stop');
+  const gesprek: GesprekBeurt[] = [];
+  /** De vraag die nu loopt: afbreken als je Atlas onderbreekt of al iets nieuws vraagt. */
+  let lopend: AbortController | null = null;
   let laatsteVraag = 0;
   const geschiedenis: string[] = [];
   let terug = -1;
@@ -116,8 +126,18 @@ export function startOpdracht(opties: Opties) {
       vraag.className = 'opdracht-vraag';
       vraag.textContent = b.vraag;
       const tekst = document.createElement('p');
-      tekst.className = 'opdracht-ai';
-      tekst.textContent = b.antwoord;
+      tekst.className = b.soort === 'opdracht' ? 'opdracht-ai opdracht-ai-kort' : 'opdracht-ai';
+      if (b.soort === 'opdracht' && b.gedaan) tekst.dataset.gedaan = '';
+      if (b.bezig) tekst.dataset.bezig = '';
+      tekst.textContent = b.antwoord || (b.bezig ? (b.status ?? 'Even nadenken…') : '');
+      if (b.onderbroken) {
+        const o = document.createElement('span');
+        o.className = 'opdracht-onderbroken';
+        o.textContent = ' · onderbroken';
+        tekst.append(o);
+      }
+      log.append(vraag, tekst);
+      if (b.soort === 'opdracht' || b.bezig || !b.antwoord) continue;
       const onder = document.createElement('p');
       onder.className = 'opdracht-bron';
       // Klein eronder: dit kwam van een AI, niet uit Home Assistant, en welke pagina's Claude erbij zocht.
@@ -131,7 +151,7 @@ export function startOpdracht(opties: Opties) {
         a.title = link.titel;
         onder.append(' · ', a);
       }
-      log.append(vraag, tekst, onder);
+      log.append(onder);
     }
     log.lastElementChild?.scrollIntoView({ block: 'nearest' });
   };
@@ -171,54 +191,189 @@ export function startOpdracht(opties: Opties) {
     opname?.stop();
     if (venster.open) venster.close();
   }
+
+  /** Atlas meteen stil: het antwoord afbreken en niet verder voorlezen. Wat er al stond blijft staan. */
+  function onderbreek() {
+    const was = !!lopend || spreker.praat();
+    lopend?.abort();
+    lopend = null;
+    spreker.stop();
+    const laatste = gesprek[gesprek.length - 1];
+    if (was && laatste && (laatste.bezig || spraakNaAntwoord)) {
+      laatste.onderbroken = true;
+      laatste.bezig = false;
+      tekenGesprek();
+    }
+    spraakNaAntwoord = false;
+    toonStop();
+    return was;
+  }
+  stopKnop.addEventListener('click', () => {
+    onderbreek();
+    veld.focus();
+  });
+  /** De stopknop staat er alleen als Atlas nadenkt of praat. */
+  function toonStop() {
+    stopKnop.hidden = !lopend && !spreker.praat();
+  }
   document.getElementById('opdracht-sluit')!.addEventListener('click', sluit);
 
-  /** Een kort antwoord hardop, alleen als de opdracht ook gesproken was. */
-  function spreek(tekst: string) {
-    if (!('speechSynthesis' in window)) return;
-    const zin = new SpeechSynthesisUtterance(tekst);
-    zin.lang = 'nl-NL';
-    const stem = speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().startsWith('nl'));
-    if (stem) zin.voice = stem;
-    zin.rate = 1.05;
-    speechSynthesis.cancel();
-    speechSynthesis.speak(zin);
-  }
+  /**
+   * Hardop voorlezen, zin voor zin, zodat Atlas al praat terwijl de rest van het antwoord nog binnenkomt. Losse zinnen
+   * houden ook Chrome en Edge stabiel, die lange zinnen soms halverwege afkappen. klaar() roept terug als alles gezegd is.
+   */
+  const spreker = (() => {
+    const kan = 'speechSynthesis' in window;
+    let wachtrij = 0;
+    let bijKlaar: (() => void) | null = null;
+    let ronde = 0;
+    const stem = () => speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().startsWith('nl'));
+    const af = (r: number) => {
+      if (r !== ronde) return;
+      wachtrij = Math.max(0, wachtrij - 1);
+      if (!wachtrij && bijKlaar) {
+        const k = bijKlaar;
+        bijKlaar = null;
+        k();
+      }
+      toonStop();
+    };
+    return {
+      zeg(tekst: string) {
+        if (!kan || !tekst.trim()) return;
+        const r = ronde;
+        const zin = new SpeechSynthesisUtterance(tekst);
+        zin.lang = 'nl-NL';
+        const s = stem();
+        if (s) zin.voice = s;
+        zin.rate = 1.05;
+        zin.onend = () => af(r);
+        zin.onerror = () => af(r);
+        wachtrij += 1;
+        speechSynthesis.speak(zin);
+        toonStop();
+      },
+      /** Roept terug zodra alles is uitgesproken, of meteen als er niets te zeggen is. */
+      klaar(k: () => void) {
+        if (!wachtrij) k();
+        else bijKlaar = k;
+      },
+      stop() {
+        ronde += 1;
+        wachtrij = 0;
+        bijKlaar = null;
+        if (kan) speechSynthesis.cancel();
+      },
+      praat: () => wachtrij > 0 || (kan && speechSynthesis.speaking),
+    };
+  })();
+  // Of het laatste antwoord nog wordt voorgelezen; dan markeert onderbreken het als onderbroken.
+  let spraakNaAntwoord = false;
 
-  async function verstuur(tekst: string, gesproken: boolean): Promise<(Antwoord & { mislukt?: boolean }) | null> {
+  /**
+   * Een vraag of opdracht naar de server. Vraagt om een gestreamd antwoord (één JSON-regel per stukje, zie
+   * docs/spoor-b-gesprek.md); een server die dat nog niet kent stuurt gewoon één JSON-antwoord, en dat werkt ook.
+   * Loopt er nog een vraag, dan wordt die afgebroken: de nieuwe gaat voor.
+   */
+  async function verstuur(tekst: string, gesproken: boolean): Promise<(Antwoord & { mislukt?: boolean; afgebroken?: boolean }) | null> {
     tekst = tekst.trim();
-    if (!tekst || bezig) return null;
+    if (!tekst) return null;
+    onderbreek();
+    const regie = new AbortController();
+    lopend = regie;
     bezig = true;
     venster.setAttribute('aria-busy', 'true');
+    toonStop();
     geschiedenis.unshift(tekst);
     geschiedenis.splice(10);
     terug = -1;
-    if (gesprek.length && Date.now() - laatsteVraag > GESPREK_DUUR) {
-      gesprek.length = 0;
-      tekenGesprek();
-    }
+    if (gesprek.length && Date.now() - laatsteVraag > GESPREK_DUUR) gesprek.length = 0;
     laatsteVraag = Date.now();
-    // Een vraag aan de AI duurt een paar seconden; dan laten zien dat Atlas nadenkt.
-    const denkt = setTimeout(() => zeg('Even nadenken…', 'denkt'), 900);
+    const vorige = gesprek.filter((b) => !b.bezig && b.antwoord).slice(-MEE_NAAR_SERVER).map(({ vraag, antwoord }) => ({ vraag, antwoord }));
+
+    // Je zegt "dankjewel" of "dat was het": dan sluit Atlas het gesprek zelf af, zonder server.
+    if (gesproken && isAfsluiter(tekst)) {
+      lopend = null;
+      bezig = false;
+      venster.removeAttribute('aria-busy');
+      toonStop();
+      const groet = /stop|laat maar|niks|niets/i.test(tekst) ? 'Oké.' : 'Graag gedaan.';
+      zeg(groet, 'gedaan');
+      veld.value = '';
+      if (opties.hardop()) spreker.zeg(groet);
+      return { tekst: groet, gedaan: false, afgebroken: true };
+    }
+
+    // De vraag staat meteen in het gesprek; het antwoord groeit eronder terwijl het binnenkomt.
+    const beurt: GesprekBeurt = { vraag: tekst, antwoord: '', soort: 'ai', bezig: true };
+    let getoond = false;
+    const toonBeurt = () => {
+      if (!getoond) {
+        gesprek.push(beurt);
+        getoond = true;
+      }
+      zeg('');
+      tekenGesprek();
+    };
+    // Een vaste opdracht is meestal binnen een fractie van een seconde klaar; pas daarna "nadenken" laten zien.
+    const denkt = setTimeout(toonBeurt, 700);
+    const zinnen = zinnenSplitser();
+    const voorlezen = gesproken && opties.hardop();
+    let gestreamd = false;
     try {
       const a = await fetch('/api/opdracht', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ tekst, gesproken, gesprek: gesprek.slice(-6).map(({ vraag, antwoord }) => ({ vraag, antwoord })) }),
+        headers: { 'content-type': 'application/json', accept: 'application/x-ndjson, application/json' },
+        body: JSON.stringify({ tekst, gesproken, stroom: true, gesprek: vorige }),
+        signal: regie.signal,
       });
-      const data = (await a.json()) as Antwoord & { fout?: string };
-      if (!a.ok) throw new Error(data.fout ?? `Server gaf ${a.status}`);
-      if (data.ai) {
-        // Een antwoord van de AI komt in het gesprek, zodat je kunt doorvragen.
-        gesprek.push({ vraag: tekst, antwoord: data.tekst, bron: data.bron, bronnen: data.bronnen });
-        gesprek.splice(0, gesprek.length - 6);
-        zeg('');
-        tekenGesprek();
+      let data: Antwoord & { fout?: string };
+      if (a.ok && a.body && (a.headers.get('content-type') ?? '').includes('ndjson')) {
+        gestreamd = true;
+        data = await leesStroom(a.body, (stuk) => {
+          clearTimeout(denkt);
+          beurt.antwoord += stuk;
+          toonBeurt();
+          if (voorlezen) zinnen.voeg(stuk).forEach((z) => spreker.zeg(z));
+        }, (status) => {
+          clearTimeout(denkt);
+          beurt.status = status;
+          toonBeurt();
+        });
       } else {
-        // Herschreef de AI de zin, dan zie je wat Atlas ervan maakte.
-        zeg(data.begrepen ? `${data.tekst} (begrepen als “${data.begrepen}”)` : data.tekst, data.gedaan ? 'gedaan' : 'gewoon');
+        data = (await a.json()) as Antwoord & { fout?: string };
+        if (!a.ok) throw new Error(data.fout ?? `Server gaf ${a.status}`);
       }
-      if (gesproken && opties.hardop()) spreek(data.tekst);
+      clearTimeout(denkt);
+      if (regie.signal.aborted) return { tekst: beurt.antwoord, gedaan: false, afgebroken: true };
+      beurt.antwoord = data.tekst;
+      beurt.bezig = false;
+      beurt.bron = data.bron;
+      beurt.bronnen = data.bronnen;
+      beurt.gedaan = data.gedaan;
+      // Een vaste opdracht kort in het gesprek; herschreef de AI de zin, dan zie je wat Atlas ervan maakte.
+      if (!data.ai) {
+        beurt.soort = 'opdracht';
+        if (data.begrepen) beurt.antwoord = `${data.tekst} (begrepen als “${data.begrepen}”)`;
+      }
+      if (!getoond) gesprek.push(beurt);
+      getoond = true;
+      gesprek.splice(0, Math.max(0, gesprek.length - 12));
+      zeg('');
+      tekenGesprek();
+      if (voorlezen) {
+        // Wat nog niet gezegd is: het staartje van de stroom, of het hele antwoord als er niet gestreamd werd.
+        if (gestreamd) spreker.zeg(zinnen.rest());
+        else spreker.zeg(data.tekst);
+      }
+      if (gesproken) {
+        spraakNaAntwoord = voorlezen;
+        spreker.klaar(() => {
+          spraakNaAntwoord = false;
+          // Liet het antwoord je naar een ander scherm gaan, of vroeg je intussen al iets nieuws, dan niet verder luisteren.
+          if (!data.scherm && !lopend && !regie.signal.aborted) opties.naAntwoord?.(data.tekst);
+        });
+      }
       if (data.gedaan) {
         opties.ververs();
         // De voorbeelden volgen het huis: was de woonkamer net uitgezet, dan staat er nu "woonkamer aan".
@@ -231,14 +386,41 @@ export function startOpdracht(opties: Opties) {
       }
       return data;
     } catch (fout) {
-      const tekst = fout instanceof Error ? fout.message : 'Dat lukte niet';
-      zeg(tekst, 'fout');
-      return { tekst, gedaan: false, mislukt: true };
-    } finally {
       clearTimeout(denkt);
-      bezig = false;
-      venster.removeAttribute('aria-busy');
+      if (regie.signal.aborted) return { tekst: beurt.antwoord, gedaan: false, afgebroken: true };
+      const uitleg = fout instanceof Error ? fout.message : 'Dat lukte niet';
+      if (getoond) gesprek.splice(gesprek.indexOf(beurt), 1);
+      tekenGesprek();
+      zeg(uitleg, 'fout');
+      return { tekst: uitleg, gedaan: false, mislukt: true };
+    } finally {
+      if (lopend === regie) lopend = null;
+      bezig = !!lopend;
+      if (!bezig) venster.removeAttribute('aria-busy');
+      toonStop();
     }
+  }
+
+  /** Leest een gestreamd antwoord: stukjes tekst, eventueel een status ("Agenda bekijken…"), en aan het eind het hele antwoord. */
+  async function leesStroom(body: ReadableStream<Uint8Array>, opStuk: (t: string) => void, opStatus: (t: string) => void) {
+    const lezer = body.getReader();
+    const ontcijfer = new TextDecoder();
+    const lees = regelLezer();
+    let eind: (Antwoord & { fout?: string }) | null = null;
+    let tekst = '';
+    for (;;) {
+      const { value, done } = await lezer.read();
+      for (const r of lees(value ? ontcijfer.decode(value, { stream: !done }) : '', done)) {
+        if (r.soort === 'stuk') {
+          tekst += r.tekst;
+          opStuk(r.tekst);
+        } else if (r.soort === 'status') opStatus(r.tekst);
+        else if (r.soort === 'fout') throw new Error(r.fout);
+        else if (r.soort === 'klaar') eind = r.antwoord as Antwoord;
+      }
+      if (done) break;
+    }
+    return eind ?? { tekst, gedaan: false, ai: true };
   }
 
   function luisterAan(aan: boolean) {
@@ -246,7 +428,7 @@ export function startOpdracht(opties: Opties) {
     venster.classList.toggle('luistert', aan);
   }
 
-  /** Opnemen tot je even stil bent (of hooguit acht seconden), dan naar de Whisper-server. */
+  /** Opnemen tot je even stil bent (of hooguit twintig seconden), dan naar de Whisper-server. */
   async function neemOp() {
     if (opname) {
       opname.stop();
@@ -280,7 +462,7 @@ export function startOpdracht(opties: Opties) {
         gesproken = true;
         stilSinds = nu;
       }
-      if ((gesproken && nu - stilSinds > 1200) || nu - begin > 8000 || (!gesproken && nu - begin > 5000)) rec.stop();
+      if ((gesproken && nu - stilSinds > 1200) || nu - begin > 20000 || (!gesproken && nu - begin > 5000)) rec.stop();
       else requestAnimationFrame(meet);
     };
     rec.onstop = async () => {
@@ -376,6 +558,8 @@ export function startOpdracht(opties: Opties) {
   venster.addEventListener('close', () => {
     luistert?.stop();
     opname?.stop();
+    // Venster dicht is ook: stil zijn.
+    onderbreek();
   });
 
   document.addEventListener('keydown', (e) => {
@@ -396,7 +580,7 @@ export function startOpdracht(opties: Opties) {
   });
 
   /** Na "Hey Atlas": de opname naar Whisper, de zin uitvoeren en laten zien, in het venster of in de luisterbol. */
-  async function naWekwoord(wav: Blob, bol: (staat: BolStaat, tekst?: string, vraag?: string) => void) {
+  async function naWekwoord(wav: Blob, bol: (staat: BolStaat, tekst?: string, vraag?: string) => void, o: { verder?: boolean } = {}) {
     const vooraan = document.visibilityState === 'visible' && document.hasFocus();
     if (!serverSpraak) {
       // Zonder eigen Whisper-server alleen met de spraakherkenning van de browser, en dan alleen als Atlas vooraan staat.
@@ -413,7 +597,14 @@ export function startOpdracht(opties: Opties) {
       const a = await fetch('/api/spraak', { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: wav });
       const d = (await a.json()) as { tekst?: string; fout?: string };
       if (!a.ok) throw new Error(d.fout ?? 'Spraak lukte niet');
-      tekst = zonderWekwoord(d.tekst ?? '');
+      // In een lopend gesprek zei je geen wekwoord; dan niets weghalen ("hoeveel XP heb ik in Atlas Seasons?").
+      tekst = o.verder ? (d.tekst ?? '').trim() : zonderWekwoord(d.tekst ?? '');
+      // Verder luisteren zonder wekwoord: wat Whisper van achtergrondgeluid maakt is geen vraag.
+      if (o.verder && !isEchteZin(tekst)) {
+        if (vooraan) zeg('');
+        else bol('weg');
+        return;
+      }
     } catch (fout) {
       const uitleg = fout instanceof Error ? fout.message : 'Spraak lukte niet';
       if (vooraan) zeg(uitleg, 'fout');
@@ -428,7 +619,9 @@ export function startOpdracht(opties: Opties) {
     if (vooraan) veld.value = tekst;
     else bol('denkt', 'Even nadenken…', tekst);
     const data = await verstuur(tekst, true);
-    if (!vooraan) bol(data?.mislukt ? 'fout' : 'antwoord', data?.tekst ?? 'Ik ben nog bezig met de vorige vraag.', tekst);
+    if (vooraan) return;
+    if (data?.afgebroken && !data.tekst) bol('weg');
+    else bol(data?.mislukt ? 'fout' : 'antwoord', data?.tekst || 'Dat lukte niet.', tekst);
   }
 
   /** Atlas staat vooraan en hoorde "Hey Atlas": het venster open, luisterend. */
@@ -438,5 +631,16 @@ export function startOpdracht(opties: Opties) {
     zeg('Ik luister…', 'luistert');
   }
 
-  return { open, naWekwoord, toonLuisteren, stopLuisteren: () => luisterAan(false), praat: () => 'speechSynthesis' in window && speechSynthesis.speaking };
+  /** Hey Atlas luistert na een antwoord nog even: dat laten zien. */
+  function toonVerderLuisteren() {
+    if (!venster.open) return;
+    luisterAan(true);
+    zeg('Ik luister nog even… zeg “dankjewel” als je klaar bent.', 'luistert');
+  }
+  function verderVoorbij() {
+    luisterAan(false);
+    if (antwoord.dataset.soort === 'luistert') zeg('');
+  }
+
+  return { open, naWekwoord, toonLuisteren, toonVerderLuisteren, verderVoorbij, onderbreek, stopLuisteren: () => luisterAan(false), praat: spreker.praat };
 }
