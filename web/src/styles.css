@@ -89,6 +89,8 @@ p, h1, h2, h3 { margin: 0; }
 .klein { font-size: var(--t-klein); }
 .warm { color: var(--warm); }
 [hidden], .uit, .leeg { display: none !important; }
+/* Opent Atlas op een ander scherm, dan blijft Vandaag verborgen tot het script het juiste scherm toont (index.html). */
+html[data-start] #scherm-vandaag { display: none !important; }
 
 /* Glas: alleen voor de grote panelen, de bovenbalk en het dock. Wat erin staat is vlak. */
 .gl {

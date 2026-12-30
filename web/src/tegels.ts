@@ -21,17 +21,96 @@ export type TegelOpties = {
   gestart?: boolean;
   /** Tik: schakelen of starten. */
   schakel: () => void;
-  /** Nieuwe helderheid in procent; 0 is uit. Alleen bij dimbare lampen. */
-  dim?: (helderheid: number) => void;
+  /**
+   * Nieuwe helderheid in procent; 0 is uit. Alleen bij dimbare lampen. `sinds` is wanneer het gebaar begon
+   * (performance.now): kwam daarna al een andere opdracht, dan is deze achterhaald.
+   */
+  dim?: (helderheid: number, sinds?: number) => void;
   /** Details openen: helderheid, kleur, eigen naam en vastzetten. */
   details?: () => void;
   /** Bewerkstand op Vandaag: verplaatsen en losmaken. */
   bewerk?: { eerder: (() => void) | null; later: (() => void) | null; weg: () => void };
 };
 
+// Na een veeg of lang indrukken kan de browser de klik richten op een ander element
+// (bijvoorbeeld de knop in het net geopende venster). Een volgende aanraking begint altijd schoon.
+let slikKlik = false;
+let bewogen = false;
+let beginTik: PointerEvent | undefined;
+
+// Een klik bestaat uit indrukken en loslaten op dezelfde knop. Wordt een tegel daartussen vervangen (nieuwe stand,
+// dimopdracht die net vertrekt), dan stuurt de browser de klik nergens heen en is je tik weg. Zolang een knop is
+// ingedrukt, tekenen de schermen daarom niet; wat ze oversloegen halen ze direct na het loslaten in.
+let ingedrukt = false;
+let overgeslagen = false;
+let losStraks: ReturnType<typeof setTimeout> | undefined;
+function drukIn(doel: EventTarget | null) {
+  clearTimeout(losStraks);
+  if (doel instanceof Element && doel.closest('.g-app button')) ingedrukt = true;
+}
+function laatLos() {
+  clearTimeout(losStraks);
+  ingedrukt = false;
+  if (!overgeslagen) return;
+  overgeslagen = false;
+  setTimeout(() => document.dispatchEvent(new Event('atlas-losgelaten')));
+}
+document.addEventListener('keydown', (e) => { if (e.key === ' ') drukIn(e.target); }, true);
+document.addEventListener('keyup', (e) => { if (e.key === ' ' && ingedrukt) losStraks = setTimeout(laatLos); }, true);
+window.addEventListener('blur', laatLos);
+
+document.addEventListener('pointerdown', (e) => {
+  if (!e.isPrimary) return;
+  if (e.button === 0) drukIn(e.target);
+  slikKlik = bewogen = false;
+  beginTik = e.target instanceof Element && e.target.closest('.g-app[data-scherm="huis"] button') ? e : undefined;
+}, true);
+function controleerVeeg(e: PointerEvent) {
+  if (beginTik?.pointerId !== e.pointerId) return;
+  if (Math.hypot(e.clientX - beginTik.clientX, e.clientY - beginTik.clientY) >= 10) slikKlik = bewogen = true;
+  if (e.type === 'pointerup' && e.pointerType !== 'mouse' && e.timeStamp - beginTik.timeStamp >= 550) slikKlik = true;
+  if (e.type !== 'pointermove') beginTik = undefined;
+}
+document.addEventListener('pointermove', controleerVeeg, true);
+document.addEventListener('pointerup', controleerVeeg, true);
+document.addEventListener('pointercancel', controleerVeeg, true);
+// De klik volgt op een telefoon pas even na het loslaten. Na vegen of vasthouden komt er geen klik meer.
+document.addEventListener('pointerup', () => {
+  if (!ingedrukt) return;
+  if (slikKlik) laatLos();
+  else losStraks = setTimeout(laatLos, 120);
+}, true);
+document.addEventListener('pointercancel', laatLos, true);
+// Een range-input reageert al op de synthetische mousedown, vóór de klik.
+document.addEventListener('touchend', (e) => {
+  if (slikKlik && e.cancelable) e.preventDefault();
+}, { capture: true, passive: false });
+document.addEventListener('mousedown', (e) => {
+  if (!slikKlik) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+}, true);
+document.addEventListener('click', (e) => {
+  laatLos();
+  if (!slikKlik || !e.detail) return;
+  slikKlik = false;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+}, true);
+
 let dimmen = 0;
-/** Of iemand nu over een tegel veegt. Schermen tekenen dan niet opnieuw, anders verspringt de tegel onder je vinger. */
-export const dimtNu = () => dimmen > 0;
+/** Of iemand nu een knop indrukt of over een tegel veegt. Schermen tekenen dan niet opnieuw: zie `ingedrukt`. */
+export function dimtNu() {
+  if (ingedrukt) overgeslagen = true;
+  return ingedrukt || dimmen > 0;
+}
+
+/** Voor wie na een antwoord een hele lijst vervangt: wacht tot de knop die nu is ingedrukt is losgelaten. */
+export function naLoslaten(): Promise<void> {
+  if (!ingedrukt) return Promise.resolve();
+  overgeslagen = true;
+  return new Promise((klaar) => document.addEventListener('atlas-losgelaten', () => klaar(), { once: true }));
+}
 
 export type Soort = 'lamp' | 'tv' | 'scene' | 'schakel';
 export const soortVan = (a: Pick<TegelApparaat, 'soort'>): Soort =>
@@ -128,6 +207,19 @@ function knopje(tekst: string, label: string, klik: () => void) {
   return k;
 }
 
+/** Eén verborgen uitleg voor alle dimbare tegels; aria-describedby werkt in elke schermlezer. */
+function dimUitleg() {
+  const id = 'dim-uitleg';
+  if (!document.getElementById(id)) {
+    const uitleg = document.createElement('span');
+    uitleg.id = id;
+    uitleg.hidden = true;
+    uitleg.textContent = 'Veeg opzij of gebruik pijl links en rechts om te dimmen.';
+    document.body.append(uitleg);
+  }
+  return id;
+}
+
 export function maakTegel(a: TegelApparaat, o: TegelOpties) {
   const soort = soortVan(a);
   const dimbaar = a.soort === 'light' && !!a.lamp?.dimbaar && !!o.dim && a.bereikbaar && !o.bewerk;
@@ -135,6 +227,7 @@ export function maakTegel(a: TegelApparaat, o: TegelOpties) {
   const vak = document.createElement('div');
   vak.className = 'g-tegel-vak';
   vak.dataset.soort = soort;
+  if (soort === 'scene' && a.naam.length > 23) vak.classList.add('g-scene-lange-naam');
   vak.dataset.aan = String(!!a.aan || !!o.gestart);
 
   const knop = document.createElement('button');
@@ -145,16 +238,24 @@ export function maakTegel(a: TegelApparaat, o: TegelOpties) {
   if (a.bediening === 'schakel') knop.setAttribute('aria-pressed', String(!!a.aan));
   knop.setAttribute('aria-busy', String(!!o.bezig));
   const staat = staatTekst(a, o.gestart);
-  knop.setAttribute('aria-label', `${a.naam}, ${plek}${staat}${dimbaar ? '. Pijl links of rechts dimt' : ''}`);
+  if (dimbaar) knop.setAttribute('aria-describedby', dimUitleg());
 
   const tekst = document.createElement('span');
   tekst.className = 'g-tegel-tekst';
   const naam = document.createElement('span');
   naam.className = 'g-tegel-naam';
   naam.textContent = a.naam;
+  // De hele naam als muishint, alleen als hij is afgekapt; anders leest een schermlezer hem dubbel.
+  knop.addEventListener('pointerenter', () => {
+    if (naam.scrollHeight > naam.clientHeight + 1 || naam.scrollWidth > naam.clientWidth + 1) knop.title = a.naam;
+    else knop.removeAttribute('title');
+  });
   const staatEl = document.createElement('span');
   staatEl.className = 'g-tegel-staat';
   staatEl.textContent = `${plek}${staat}`;
+  if (a.bediening === 'start' && (o.gestart || o.bezig)) {
+    staatEl.textContent = o.bezig ? 'Starten…' : 'Gestart';
+  }
   tekst.append(naam, staatEl);
   const niveau = document.createElement('span');
   niveau.className = 'g-tegel-niveau';
@@ -168,34 +269,55 @@ export function maakTegel(a: TegelApparaat, o: TegelOpties) {
   vak.append(knop);
 
   // Na vegen of lang drukken geen klik meer laten volgen.
-  let geenKlik = false;
   knop.addEventListener('click', () => {
-    if (geenKlik) { geenKlik = false; return; }
-    if (o.bewerk || o.bezig) return;
+    // Een lamp mag je ook tikken terwijl hij nog dimt: de nieuwste wens wint. Een scène start je maar één keer.
+    if (o.bewerk || (o.bezig && a.bediening === 'start')) return;
+    bevestigDimstand?.();
     o.schakel();
   });
 
   let lang: ReturnType<typeof setTimeout> | undefined;
+  /** Past de getoonde dimstand toe voordat de knop die stand omschakelt. */
+  let bevestigDimstand: (() => void) | undefined;
+  let langGedrukt = false;
   if (o.details && !o.bewerk) {
     knop.addEventListener('contextmenu', (e) => {
       e.preventDefault();
-      o.details!();
+      if (e instanceof PointerEvent && e.pointerType === 'touch') return;
+      clearTimeout(lang);
+      if (!slikKlik) o.details!();
     });
     knop.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'mouse') return;
-      lang = setTimeout(() => {
-        geenKlik = true;
-        o.details!();
-      }, 550);
+      if (!e.isPrimary || e.button !== 0 || e.pointerType === 'mouse') return;
+      langGedrukt = false;
+      lang = setTimeout(() => { langGedrukt = !slikKlik; }, 550);
     });
-    for (const soortEvent of ['pointerup', 'pointercancel', 'pointerleave'] as const) knop.addEventListener(soortEvent, () => clearTimeout(lang));
+    knop.addEventListener('pointerup', (e) => {
+      if (!e.isPrimary || !langGedrukt) return;
+      langGedrukt = false;
+      if (bewogen) return;
+      slikKlik = true;
+      o.details!();
+    });
+    for (const soortEvent of ['pointerup', 'pointercancel', 'pointerleave'] as const) {
+      knop.addEventListener(soortEvent, () => { clearTimeout(lang); langGedrukt = false; });
+    }
   }
 
   if (dimbaar) {
-    let start: { x: number; y: number; niveau: number; id: number } | null = null;
+    let start: { x: number; y: number; breedte: number; niveau: number; id: number; tijd: number } | null = null;
     let actief = false;
     let nu = helder;
     let toetsKlaar: ReturnType<typeof setTimeout> | undefined;
+    let toetsSinds: number | undefined;
+    bevestigDimstand = () => {
+      if (toetsKlaar === undefined) return;
+      clearTimeout(toetsKlaar);
+      toetsKlaar = undefined;
+      const sinds = toetsSinds;
+      toetsSinds = undefined;
+      o.dim!(nu, sinds);
+    };
     const toon = (n: number) => {
       vak.dataset.aan = String(n > 0);
       niveau.hidden = n === 0;
@@ -203,48 +325,66 @@ export function maakTegel(a: TegelApparaat, o: TegelOpties) {
       staatEl.textContent = `${plek}${n > 0 ? `Aan · ${n}%` : 'Uit'}`;
     };
     knop.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0) return;
-      start = { x: e.clientX, y: e.clientY, niveau: nu, id: e.pointerId };
+      if (!e.isPrimary || e.button !== 0) return;
+      const breedte = knop.getBoundingClientRect().width || 1;
+      start = { x: e.clientX, y: e.clientY, breedte, niveau: nu, id: e.pointerId, tijd: performance.now() };
       actief = false;
     });
+    const dimstand = (begin: NonNullable<typeof start>, x: number) =>
+      Math.round(Math.max(0, Math.min(100, begin.niveau + ((x - begin.x) / begin.breedte) * 100)));
     knop.addEventListener('pointermove', (e) => {
       if (!start || e.pointerId !== start.id) return;
       const dx = e.clientX - start.x;
       const dy = e.clientY - start.y;
       if (!actief) {
-        // Verticaal bewegen is scrollen; pas bij een duidelijke beweging opzij wordt het dimmen.
-        if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { start = null; clearTimeout(lang); return; }
-        if (Math.abs(dx) < 10) return;
+        // Verticaal of schuin bewegen is scrollen. Pas bij een duidelijke beweging opzij (minstens twee keer zo ver
+        // opzij als omhoog of omlaag) wordt het dimmen.
+        const opzij = Math.abs(dx) >= 10 && Math.abs(dx) >= 2 * Math.abs(dy);
+        if (!opzij && Math.abs(dy) > 12) { start = null; clearTimeout(lang); return; }
+        if (!opzij) return;
         actief = true;
-        geenKlik = true;
+        slikKlik = true;
         dimmen++;
         clearTimeout(lang);
         knop.setPointerCapture(e.pointerId);
         vak.classList.add('dimt');
       }
-      const breedte = knop.getBoundingClientRect().width || 1;
-      nu = Math.round(Math.max(0, Math.min(100, start.niveau + (dx / breedte) * 100)));
+      nu = dimstand(start, e.clientX);
       toon(nu);
     });
     const klaar = (e: PointerEvent) => {
       if (!start || e.pointerId !== start.id) return;
+      const begin = start;
       start = null;
       if (!actief) return;
       actief = false;
       dimmen = Math.max(0, dimmen - 1);
       vak.classList.remove('dimt');
-      o.dim!(nu);
+      nu = e.type === 'pointerup' ? dimstand(begin, e.clientX) : begin.niveau;
+      toon(nu);
+      if (e.type !== 'pointerup') return;
+      o.dim!(nu, begin.tijd);
+      document.dispatchEvent(new Event('atlas-gedimd'));
     };
     knop.addEventListener('pointerup', klaar);
     knop.addEventListener('pointercancel', klaar);
-    knop.addEventListener('lostpointercapture', klaar);
+    knop.addEventListener('lostpointercapture', (e) => {
+      // De tekst of het pictogram kan eerst impliciete touch-capture hebben gehad.
+      if (e.target === knop) klaar(e);
+    });
     knop.addEventListener('keydown', (e) => {
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
       e.preventDefault();
       nu = Math.max(0, Math.min(100, nu + (e.key === 'ArrowRight' ? 10 : -10)));
       toon(nu);
       clearTimeout(toetsKlaar);
-      toetsKlaar = setTimeout(() => o.dim!(nu), 450);
+      toetsSinds ??= performance.now();
+      toetsKlaar = setTimeout(() => {
+        const sinds = toetsSinds;
+        toetsKlaar = undefined;
+        toetsSinds = undefined;
+        o.dim!(nu, sinds);
+      }, 450);
     });
   }
 

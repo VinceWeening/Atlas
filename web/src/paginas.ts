@@ -1,10 +1,9 @@
-// De schermen Apparaten (alles uit Home Assistant per ruimte) en Camera's (alle camera's tegelijk).
+// De schermen Apparaten (alles wat gekoppeld is, per ruimte) en Camera's (alle camera's tegelijk).
 import { cameraInstelling } from './huis-ui';
-import { lampSchuiven, schuiftNu, type LampDelen } from './lamp';
-import { meldFout, post } from './melding';
+import { isLed } from './ledpaneel';
+import { meldFout, post, toonActie, toonBevestiging, wisBevestiging, wisFout } from './melding';
 import { maakVloeiendbeeld, vloeiendAan, zetVloeiend } from './livebeeld';
-import { vervangMetFocus } from './dom';
-import { mediaBediening, mediaBezig, type MediaDelen } from './media';
+import { alleenLadend, legUitRond, vervangMetFocus } from './dom';
 
 type Apparaat = {
   id: string;
@@ -14,10 +13,8 @@ type Apparaat = {
   aan: boolean | null;
   bediening: 'schakel' | 'start' | null;
   bereikbaar: boolean;
-  lamp?: LampDelen;
-  media?: MediaDelen;
 };
-type Apparaten = { ruimtes: { id: string; naam: string; verdieping: string | null; apparaten: Apparaat[] }[]; overig: Apparaat[] };
+type Ruimte<A> = { id: string; naam: string; verdieping: string | null; apparaten: A[] };
 type Camera = { id: string; naam: string };
 type CameraOptie = {
   id: string;
@@ -50,21 +47,24 @@ const FILTERS: [string, string, string[] | null][] = [
   ['personen', 'Personen', ['person']],
 ];
 
-const staat = { filter: 'alles', zoek: '', data: null as Apparaten | null, fout: false, bezig: new Set<string>(), bewerkt: null as string | null };
+const staat = { filter: 'alles', zoek: '', bewerkt: null as string | null };
 
-type Lijst = 'favorieten' | 'snelkoppelingen';
-type Lijsten = {
-  heeft: (lijst: Lijst, id: string) => boolean;
-  wissel: (lijst: Lijst, id: string) => Promise<void>;
-  hernoem: (id: string, naam: string) => Promise<void>;
+type Huis<A> = {
+  data: () => { ruimtes: Ruimte<A>[]; overig: A[] } | null;
+  /** Wat een tegel kan veranderen buiten de gegevens van de apparaten zelf. */
+  sleutel: () => string;
+  /** Uitleg als het huis niet bereikbaar is, anders leeg. */
+  storing: () => string;
+  opnieuw: () => Promise<unknown>;
+  /** Dezelfde tegels als op Ruimtes: tik schakelt, vegen dimt, ••• opent het venster. */
+  tegels: (apparaten: A[]) => HTMLElement[];
+  hernoem: (id: string, naam: string) => Promise<boolean>;
+  /** De naam die je zelf gaf, of leeg als het apparaat zijn oorspronkelijke naam heeft. */
+  eigenNaam: (id: string) => string;
 };
 
 const svg = (pad: string, vul = false) =>
   `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="${vul ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${pad}</svg>`;
-const STER = svg('<path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/>', true);
-// Een punaise: vastzetten in het dock onderin.
-const PUNAISE = svg('<path d="M9 4h6l-1 6 3 3v2H7v-2l3-3z"/><path d="M12 15v6"/>', true);
-const POTLOOD = svg('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>');
 
 // Kleine lijn-iconen per soort apparaat, zodat lange lijsten niet allemaal op elkaar lijken.
 const ICONEN: Record<string, string> = {
@@ -90,7 +90,7 @@ const icoon = (soort: string) => {
   return span;
 };
 
-// Apparaten zonder ruimte in Home Assistant, in groepen in plaats van één grote bak.
+// Apparaten zonder ruimte, in groepen in plaats van één grote bak.
 const GROEPEN: [string, string[]][] = [
   ['Scènes en scripts', ['scene', 'script']],
   ['Lampen en schakelaars', ['light', 'switch', 'fan', 'input_boolean', 'cover']],
@@ -99,16 +99,74 @@ const GROEPEN: [string, string[]][] = [
   ['Personen', ['person']],
 ];
 
-export function maakApparaten(opVerandering: () => void, lijsten: Lijsten) {
+/** Breedte van een kaart op een groot scherm, in delen: één tegel is 1, twee of vier tegels 2, anders 3. */
+export const deelBreedte = (tegels: number) =>
+  String(tegels === 1 ? 1 : tegels === 3 || tegels > 4 ? 3 : 2);
+/** Een raster van drie kolommen houdt soms één smalle kaart over op de laatste rij. Die vult dan de hele rij. */
+export function vulLaatsteRij(kaarten: HTMLElement[]) {
+  let rij: HTMLElement[] = [], vol = 0;
+  for (const kaart of kaarten) {
+    const deel = Number(kaart.dataset.breedte ?? 2);
+    if (vol + deel > 3) { rij = []; vol = 0; }
+    rij.push(kaart);
+    vol += deel;
+  }
+  const alleen = kaarten.length > 1 && rij.length === 1 && vol < 3 ? rij[0] : undefined;
+  for (const kaart of kaarten) kaart.toggleAttribute('data-alleen', kaart === alleen);
+}
+
+export function maakApparaten<A extends Apparaat>(huis: Huis<A>) {
   const pagina = document.getElementById('pagina-apparaten')!;
   const zoek = pagina.querySelector<HTMLInputElement>('#apparaten-zoek')!;
   const filters = pagina.querySelector<HTMLElement>('#apparaten-filters')!;
   const lijst = pagina.querySelector<HTMLElement>('#apparaten-lijst')!;
-  const dataStatus = maak('p', 'muted klein');
-  dataStatus.setAttribute('role', 'status');
-  dataStatus.hidden = true;
-  lijst.before(dataStatus);
+  const storing = maak('div', 'huis-storing');
+  const storingTekst = maak('p');
+  storingTekst.setAttribute('role', 'status');
+  const opnieuw = maak('button', 'g-pil g-mat', 'Opnieuw proberen');
+  opnieuw.type = 'button';
+  opnieuw.addEventListener('click', async () => {
+    // Niet uitzetten: dan raakt de knop de focus kwijt terwijl Atlas het probeert.
+    if (opnieuw.getAttribute('aria-busy') === 'true') return;
+    opnieuw.setAttribute('aria-busy', 'true');
+    const vanHier = document.activeElement === opnieuw;
+    opnieuw.textContent = 'Verbinden…';
+    await huis.opnieuw();
+    opnieuw.textContent = 'Opnieuw proberen';
+    opnieuw.removeAttribute('aria-busy');
+    // Is de storing voorbij, dan verder bij wat er terug is.
+    if (vanHier && storing.hidden) lijst.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+  });
+  storing.append(storingTekst, opnieuw);
+  storing.hidden = true;
+  lijst.before(storing);
 
+  let vorige = '';
+  // Open of dicht per ruimte blijft bewaard. Op een groot scherm staan ze standaard open, op een telefoon dicht.
+  const STAND_SLEUTEL = 'atlas-apparaten-open';
+  const kamerStand = new Map<string, boolean>(Object.entries((() => {
+    try { return JSON.parse(localStorage.getItem(STAND_SLEUTEL) ?? '{}') as Record<string, boolean>; } catch { return {}; }
+  })()).filter((e): e is [string, boolean] => typeof e[1] === 'boolean'));
+  const breed = matchMedia('(min-width: 700px)');
+  /** Op een telefoon staat één ruimte al open, zodat je meteen apparaten ziet. Welke, ligt vast tot je herlaadt. */
+  let eersteOpen: string | undefined;
+  const bewaarStand = () => {
+    try { localStorage.setItem(STAND_SLEUTEL, JSON.stringify(Object.fromEntries(kamerStand))); } catch { /* privémodus */ }
+  };
+  const soort = maak('select', 'inst-veld huis-soort');
+  soort.setAttribute('aria-label', 'Soort apparaat');
+  soort.addEventListener('change', () => {
+    staat.filter = soort.value;
+    teken();
+  });
+  const kamer = maak('select', 'inst-veld huis-kamer');
+  kamer.setAttribute('aria-label', 'Ruimte');
+  // Ook tijdens het laden staat er al wat je kiest; de ruimtes komen erbij zodra ze er zijn.
+  kamer.append(new Option('Alle ruimtes', ''));
+  kamer.addEventListener('change', () => teken());
+  let opties = '';
+  filters.before(kamer);
+  filters.after(soort);
   for (const [id, naam] of FILTERS) {
     const knop = maak('button', undefined, naam);
     knop.type = 'button';
@@ -124,170 +182,293 @@ export function maakApparaten(opVerandering: () => void, lijsten: Lijsten) {
     teken();
   });
 
-  async function bedien(a: Apparaat, aan: boolean) {
-    if (!a.bereikbaar || staat.bezig.has(a.id)) return;
-    staat.bezig.add(a.id);
-    if (a.bediening === 'schakel') a.aan = aan; // meteen tonen, de volgende ronde bevestigt het
-    teken();
-    try {
-      await post(`/api/apparaat/${encodeURIComponent(a.id)}`, { aan });
-    } catch (fout) {
-      console.error('Bedienen mislukt', fout);
-      meldFout(`${a.naam} reageert niet`);
-      if (a.bediening === 'schakel') a.aan = !aan;
-    }
-    staat.bezig.delete(a.id);
-    teken();
-    setTimeout(() => {
-      laad();
-      opVerandering();
-    }, 600);
-  }
-
-  /** Zet de naam om in een tekstvak. Enter bewaart, Escape laat het zoals het was, leeg zet de naam uit Home Assistant terug. */
-  function bewerkNaam(a: Apparaat, plek: HTMLElement) {
+  /**
+   * Zet de naam om in een tekstvak met opslaan en annuleren ernaast. Enter slaat op, Escape laat het zoals het was, leeg
+   * zet de oorspronkelijke naam terug. Buiten het veld tikken slaat nooit stil iets op.
+   */
+  let sluitOpen: (() => boolean) | null = null;
+  function bewerkNaam(a: A, plek: HTMLElement) {
+    if (sluitOpen && !sluitOpen()) return;
     staat.bewerkt = a.id;
+    const oud = huis.eigenNaam(a.id);
+    const regel = plek.closest<HTMLElement>('.apparaat');
+    const vindNaamKnop = () => lijst.querySelector<HTMLElement>(`[data-focus="${CSS.escape(a.id + ':naam')}"]`);
+    if (regel) regel.dataset.bewerkt = '';
     const veld = maak('input', 'inst-veld naam-veld');
     veld.value = a.naam;
     veld.maxLength = 60;
-    veld.setAttribute('aria-label', `Nieuwe naam voor ${a.naam}, leeg laten voor de naam uit Home Assistant`);
+    veld.setAttribute('aria-label', `Nieuwe naam voor ${a.naam}, leeg laten voor de oorspronkelijke naam`);
     let klaar = false;
-    const sluit = async (bewaren: boolean) => {
+    const sleutelFout = 'naam:' + a.id;
+    const gewijzigd = () => veld.value.trim() !== a.naam;
+    /** Terug naar de gewone regel zonder de lijst opnieuw op te bouwen: een tik op iets anders gaat dan niet verloren. */
+    const herstel = (focus: boolean) => {
       if (klaar) return;
       klaar = true;
+      wisFout(sleutelFout);
+      sluitOpen = null;
       staat.bewerkt = null;
-      if (bewaren && veld.value.trim() !== a.naam) await lijsten.hernoem(a.id, veld.value.trim());
-      laad();
+      vorige = '';
+      plek.textContent = a.naam;
+      if (regel) delete regel.dataset.bewerkt;
+      if (focus) vindNaamKnop()?.focus({ preventScroll: true });
     };
+    const slaOp = async () => {
+      if (klaar || veld.readOnly) return;
+      if (!gewijzigd()) return herstel(true);
+      wisFout(sleutelFout);
+      wisBevestiging();
+      veld.removeAttribute('aria-invalid');
+      veld.readOnly = nee.disabled = true;
+      ja.setAttribute('aria-busy', 'true');
+      const gelukt = await huis.hernoem(a.id, veld.value.trim());
+      veld.readOnly = nee.disabled = false;
+      ja.removeAttribute('aria-busy');
+      if (!gelukt) {
+        veld.setAttribute('aria-invalid', 'true');
+        veld.focus();
+        meldFout(`${a.naam} · Naam niet opgeslagen`, sleutelFout, () => void slaOp());
+        return;
+      }
+      klaar = true;
+      sluitOpen = null;
+      staat.bewerkt = null;
+      vorige = '';
+      teken();
+      vindNaamKnop()?.focus({ preventScroll: true });
+      const zetTerug = async () => {
+        wisFout(sleutelFout);
+        if (await huis.hernoem(a.id, oud)) toonBevestiging('Naam teruggezet');
+        else meldFout(`${veld.value.trim() || a.naam} · Oude naam niet teruggezet`, sleutelFout, () => void zetTerug());
+        vindNaamKnop()?.focus({ preventScroll: true });
+      };
+      toonActie('Naam opgeslagen', 'Ongedaan maken', () => void zetTerug(), { terug: vindNaamKnop });
+    };
+    const naamKnop = (pad: string, label: string, klik: () => void) => {
+      const k = maak('button', 'icoon-knop');
+      k.type = 'button';
+      k.setAttribute('aria-label', label);
+      k.title = label;
+      k.innerHTML = `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${pad}"/></svg>`;
+      k.addEventListener('click', klik);
+      return k;
+    };
+    const ja = naamKnop('m5 12.5 4.5 4.5L19 7.5', 'Naam opslaan', () => void slaOp());
+    ja.classList.add('naam-ja');
+    const nee = naamKnop('m6 6 12 12M18 6 6 18', 'Annuleren', () => herstel(true));
+    const vak = maak('span', 'naam-bewerk');
+    vak.append(veld, ja, nee);
     veld.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') sluit(true);
+      if (e.key === 'Enter') void slaOp();
       if (e.key === 'Escape') {
         e.preventDefault();
-        sluit(false);
+        herstel(true);
       }
     });
-    veld.addEventListener('blur', () => sluit(true));
-    plek.replaceChildren(veld);
+    // Niets veranderd en je tikt ergens anders: het veld gaat dicht. Met een nieuwe naam blijft het open tot je kiest.
+    vak.addEventListener('focusout', (e) => {
+      if (!vak.contains(e.relatedTarget as Node | null) && !gewijzigd() && !veld.readOnly && document.hasFocus()) herstel(false);
+    });
+    sluitOpen = () => {
+      if (gewijzigd() && veld.isConnected) {
+        veld.focus();
+        return false;
+      }
+      herstel(false);
+      return true;
+    };
+    plek.replaceChildren(vak);
     veld.focus();
     veld.select();
   }
 
-  function rij(a: Apparaat) {
+  /** Sensoren, personen en andere apparaten zonder bediening: één regel met naam, waarde en een knop om te hernoemen. */
+  function rij(a: A) {
     const r = maak('div', 'lamp apparaat' + (a.bereikbaar ? '' : ' weg'));
     const info = maak('div', 'lamp-info');
-    const namen = maak('span');
-    namen.append(a.naam, ...(a.tekst ? [maak('small', undefined, a.tekst)] : []));
-    info.append(icoon(a.soort), namen);
-    r.append(info);
-    const knoppen = maak('div', 'rij-knoppen');
-    const potlood = maak('button', 'icoon-knop');
-    potlood.type = 'button';
-    potlood.dataset.focus = `${a.id}:naam`;
-    potlood.innerHTML = POTLOOD;
-    potlood.setAttribute('aria-label', `${a.naam} een andere naam geven`);
-    potlood.title = 'Andere naam geven';
-    potlood.addEventListener('click', () => bewerkNaam(a, namen));
-    knoppen.append(potlood);
-    r.append(knoppen);
-    if (a.bediening) {
-      // Ster: vastzetten als tegel op Vandaag. (Het dock met knoppen onderin bestaat niet meer.)
-      for (const [lijst, beeld, label] of [['favorieten', STER, 'Vandaag']] as const) {
-        const aan = lijsten.heeft(lijst, a.id);
-        const k = maak('button', 'icoon-knop' + (aan ? ' aan' : ''));
-        k.type = 'button';
-        k.innerHTML = beeld;
-        k.setAttribute('aria-pressed', String(aan));
-        k.setAttribute('aria-label', `${a.naam} ${aan ? 'weghalen uit' : 'toevoegen aan'} ${label}`);
-        k.title = aan ? `Weghalen uit ${label}` : `Toevoegen aan ${label}`;
-        k.addEventListener('click', async () => {
-          await lijsten.wissel(lijst, a.id);
-          teken();
-        });
-        knoppen.append(k);
-      }
-    }
-    if (a.bediening === 'schakel') {
-      // Alleen een lamp krijgt een warme schakelaar; de rest ijsblauw.
-      const s = maak('button', 'schakelaar' + (a.soort === 'light' ? ' warm' : ''));
-      s.type = 'button';
-      s.setAttribute('role', 'switch');
-      s.setAttribute('aria-checked', String(!!a.aan));
-      s.setAttribute('aria-label', `${a.naam} ${a.aan ? 'uitzetten' : 'aanzetten'}`);
-      s.setAttribute('aria-busy', String(staat.bezig.has(a.id)));
-      s.disabled = !a.bereikbaar;
-      s.setAttribute('aria-disabled', String(staat.bezig.has(a.id)));
-      s.addEventListener('click', () => bedien(a, !a.aan));
-      r.append(s);
-    } else if (a.bediening === 'start') {
-      const k = maak('button', 'knop zacht', 'Start');
-      k.type = 'button';
-      k.setAttribute('aria-label', `${a.naam} starten`);
-      k.setAttribute('aria-busy', String(staat.bezig.has(a.id)));
-      k.setAttribute('aria-disabled', String(staat.bezig.has(a.id)));
-      k.addEventListener('click', () => bedien(a, true));
-      r.append(k);
-    }
-    const schuiven = lampSchuiven(a, () => setTimeout(laad, 400));
-    if (schuiven) r.append(schuiven);
-    // Tv's en speakers: afspelen, volume en bron onder de rij. Aan en uit blijft de schakelaar.
-    const media = a.media && mediaBediening({ ...a, media: a.media }, () => setTimeout(laad, 400), false);
-    if (media) r.append(media);
-    r.querySelectorAll<HTMLElement>('button, input, select').forEach((el, i) => el.dataset.focus = `${a.id}:bediening:${i}`);
+    const naam = maak('span', 'huis-rij-naam', a.naam);
+    naam.title = a.naam;
+    const tekst = maak('span', 'huis-rij-tekst');
+    tekst.append(naam, maak('span', 'huis-rij-waarde', a.tekst));
+    info.append(icoon(a.soort), tekst);
+    const naamKnop = maak('button', 'icoon-knop');
+    naamKnop.type = 'button';
+    naamKnop.dataset.focus = `${a.id}:naam`;
+    const potlood = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    potlood.setAttribute('viewBox', '0 0 24 24');
+    potlood.setAttribute('aria-hidden', 'true');
+    potlood.innerHTML = '<path d="m4 16 11-11 4 4L8 20H4zM13 7l4 4"/>';
+    naamKnop.append(potlood);
+    naamKnop.setAttribute('aria-label', `Naam wijzigen · ${a.naam}`);
+    naamKnop.title = 'Naam wijzigen';
+    naamKnop.addEventListener('click', () => bewerkNaam(a, naam));
+    r.append(info, naamKnop);
     return r;
   }
+  const metTegel = (a: A) => !!a.bediening || a.soort === 'media_player';
 
-  function past(a: Apparaat, ruimte: string) {
-    if(cameraInstelling(a))return false;
+  function past(a: A, ruimte: string) {
+    if (cameraInstelling(a)) return false;
     const soorten = FILTERS.find(([id]) => id === staat.filter)?.[2];
     if (soorten && !soorten.includes(a.soort)) return false;
-    return !staat.zoek || `${a.naam} ${ruimte} ${a.id}`.toLowerCase().includes(staat.zoek);
+    return !staat.zoek || `${a.naam} ${ruimte} ${a.id}${isLed(a.id) ? ' ledpaneel' : ''}`.toLowerCase().includes(staat.zoek);
   }
 
   function teken() {
-    filters.querySelectorAll<HTMLButtonElement>('button').forEach((k) => k.setAttribute('aria-pressed', String(k.dataset.filter === staat.filter)));
-    if (!staat.data) {
-      lijst.replaceChildren(...(staat.fout ? [maak('p', 'muted', 'Home Assistant is niet bereikbaar.')] : [maak('div', 'gl laden-kaart'), maak('div', 'gl laden-kaart'), maak('div', 'gl laden-kaart')]));
+    const melding = huis.storing();
+    storing.hidden = !melding;
+    if (storingTekst.textContent !== melding) storingTekst.textContent = melding;
+    // Niet opnieuw tekenen terwijl iemand een naam aan het typen is.
+    if (staat.bewerkt) return;
+    const data = huis.data();
+    // Zonder stand valt er niets te zoeken of te filteren: dan staat alleen de storing er.
+    pagina.querySelector('.pagina-kop')!.classList.toggle('huis-geen-stand', !data && !!melding);
+    const soorten = new Set(data && [...data.overig, ...data.ruimtes.flatMap(r => r.apparaten)]
+      .filter(a => !cameraInstelling(a)).map(a => a.soort));
+    const keuzes = FILTERS.filter(([, , lijst]) => !lijst || lijst.some(s => soorten.has(s)));
+    if (!keuzes.some(([id]) => id === staat.filter)) staat.filter = 'alles';
+    if ([...soort.options].map(o => o.value).join() !== keuzes.map(([id]) => id).join())
+      soort.replaceChildren(...keuzes.map(([id, naam]) => new Option(id === 'alles' ? 'Alle soorten' : naam, id)));
+    soort.value = staat.filter;
+    filters.querySelectorAll<HTMLButtonElement>('button').forEach(k => {
+      k.hidden = !keuzes.some(([id]) => id === k.dataset.filter);
+      k.setAttribute('aria-pressed', String(k.dataset.filter === staat.filter));
+    });
+    const sleutel = JSON.stringify([data, melding, huis.sleutel(), staat.filter, zoek.value.trim(), kamer.value]);
+    if (sleutel === vorige) return;
+    vorige = sleutel;
+    if (!data) {
+      if (!melding && alleenLadend(lijst)) return;
+      lijst.replaceChildren(...(melding ? [] : [4, 2, 4].map((n) => {
+        const kaart = maak('section', 'gl ruimte-kaart huis-laden');
+        kaart.setAttribute('aria-hidden', 'true');
+        const tegels = maak('div', 'g-tegels');
+        tegels.append(...Array.from({ length: n }, () => maak('div', 'g-tegel-vak g-laden')));
+        kaart.append(maak('span', 'huis-laden-kop'), tegels);
+        return kaart;
+      })));
       return;
     }
-    const overig = staat.data.overig;
+    const overig = data.overig;
     const losse = GROEPEN.map(([naam, soorten]) => ({ id: `__${naam}`, naam, verdieping: 'Zonder ruimte', apparaten: overig.filter((a) => soorten.includes(a.soort)) }));
     const rest = overig.filter((a) => !GROEPEN.some(([, soorten]) => soorten.includes(a.soort)));
-    const groepen = [...staat.data.ruimtes, ...losse, ...(rest.length ? [{ id: '__rest', naam: 'Overig', verdieping: 'Zonder ruimte', apparaten: rest }] : [])];
+    const groepen = [...data.ruimtes, ...losse, ...(rest.length ? [{ id: '__rest', naam: 'Overig', verdieping: 'Zonder ruimte', apparaten: rest }] : [])];
+    const ruimtes = data.ruimtes.filter(r => r.apparaten.some(a => !cameraInstelling(a)));
+    const nieuw = JSON.stringify([ruimtes.map(r => [r.id, r.naam]), !!overig.length]);
+    if (nieuw !== opties) {
+      opties = nieuw;
+      const huidig = kamer.value;
+      kamer.replaceChildren(new Option('Alle ruimtes', ''),
+        ...ruimtes.map(r => new Option(r.naam, r.id)),
+        ...(overig.length ? [new Option('Zonder ruimte', '__los')] : []));
+      if ([...kamer.options].some(o => o.value === huidig)) kamer.value = huidig;
+    }
+    if (!groepen.some((g) => g.id === eersteOpen)) {
+      // Een ruimte met veel apparaten zou de andere ruimtes wegduwen; neem de eerste korte.
+      const bruikbaar = data.ruimtes.map((r) => ({ id: r.id, tegels: r.apparaten.filter((a) => a.soort !== 'scene' && a.soort !== 'script' && !cameraInstelling(a) && metTegel(a)).length }))
+        .filter((r) => r.tegels);
+      eersteOpen = (bruikbaar.find((r) => r.tegels <= 4) ?? bruikbaar[0])?.id;
+    }
     const kaarten = groepen
+      .filter(g => !kamer.value || (kamer.value === '__los' ? g.id.startsWith('__') : g.id === kamer.value))
       .map((g) => ({ ...g, apparaten: g.apparaten.filter((a) => past(a, g.naam)) }))
       .filter((g) => g.apparaten.length)
-      .map((g) => {
+      .map((g, _index, resultaten) => {
         const kaart = maak('section', 'gl ruimte-kaart');
         const binnen = maak('div', 'gl-in paneel');
         const kop = maak('div', 'kop');
-        const lijst = maak('div', 'lijst');
-        lijst.append(...g.apparaten.map(rij));
-        kop.append(maak('h2', 'kamer-naam', g.naam), maak('span', 'lbl', g.verdieping ?? ''));
+        const lijst = maak('div', 'huis-inhoud');
+        const tegels = huis.tegels(g.apparaten.filter(metTegel).sort((a, b) => {
+          const scene = (item: A) => item.soort === 'scene' || item.soort === 'script';
+          return scene(a) && scene(b) ? a.naam.localeCompare(b.naam, 'nl') : Number(scene(a)) - Number(scene(b));
+        }));
+        const regels = g.apparaten.filter((a) => !metTegel(a)).map(rij);
+        if (tegels.length) {
+          const vak = maak('div', 'g-tegels');
+          vak.append(...tegels);
+          lijst.append(vak);
+        }
+        if (regels.length) {
+          const vak = maak('div', 'lijst');
+          vak.append(...regels);
+          lijst.append(vak);
+        }
+        // Zo breed als de inhoud: één losse tegel hoeft geen dubbele breedte.
+        kaart.dataset.breedte = deelBreedte(Math.max(1, tegels.length));
+        const titel = maak('h2', 'kamer-naam', g.naam);
+        titel.title = g.naam;
+        const inklapbaar = resultaten.length > 1 && !staat.zoek && !kamer.value && staat.filter === 'alles';
+        if (inklapbaar) {
+          const wissel = maak('button', 'huis-groep');
+          wissel.type = 'button';
+          wissel.dataset.focus = 'ruimte:' + g.id;
+          const aantal = tegels.length + regels.length;
+          const offline = g.apparaten.filter(a => !a.bereikbaar).length;
+          const schakelbaar = g.apparaten.filter(a => a.aan != null && a.bediening !== 'start' && metTegel(a));
+          const aan = schakelbaar.filter(a => a.aan).length;
+          // Bij een losse groep staat er al "Zonder ruimte"; "alles uit" past daar in een smalle kaart niet meer bij.
+          const status = offline ? offline + ' offline' : aan ? aan + ' aan' : schakelbaar.length && !g.id.startsWith('__') ? 'alles uit' : '';
+          const alleenScenes = g.apparaten.every(a => a.soort === 'scene' || a.soort === 'script');
+          // Bij de groepen per soort staat dezelfde aanduiding als boven de kaart op Ruimtes: Zonder ruimte · 1 apparaat.
+          const telling = alleenScenes
+            ? (aantal === 1 ? '1 scène' : aantal + ' scènes')
+            : (aantal === 1 ? '1 apparaat' : aantal + ' apparaten');
+          const klein = maak('small', '', '');
+          if (g.id.startsWith('__') && !alleenScenes) klein.append('Zonder ruimte', maak('span', 'huis-scheiding', '\u00a0· '));
+          klein.append(maak('span', 'huis-telling', telling));
+          // De vaste spatie houdt de punt aan het aantal: een volgende regel begint nooit met een punt.
+          if (status && !alleenScenes) klein.append(maak('span', 'huis-scheiding', '\u00a0· '), maak('span', 'huis-stand-kort', status));
+          wissel.append(maak('span', '', g.naam), klein);
+          const toon = (open: boolean) => {
+            wissel.setAttribute('aria-expanded', String(open));
+            lijst.hidden = !open;
+            // Anders ligt de volgende kaart één beeld lang over de net geopende ruimte.
+            legUitRond(kaart);
+          };
+          toon(kamerStand.get(g.id) ?? (breed.matches || g.id === eersteOpen));
+          wissel.addEventListener('click', () => {
+            kamerStand.set(g.id, lijst.hidden);
+            bewaarStand();
+            toon(lijst.hidden);
+          });
+          titel.replaceChildren(wissel);
+          kop.append(titel);
+        } else {
+          kop.append(titel, maak('span', 'lbl', g.verdieping ?? ''));
+        }
         binnen.append(kop, lijst);
         kaart.append(binnen);
         return kaart;
       });
-    vervangMetFocus(lijst, ...(kaarten.length ? kaarten : [maak('p', 'muted', 'Niets gevonden.')]));
-  }
-
-  async function laad() {
-    try {
-      const antwoord = await fetch('/api/apparaten', { signal: AbortSignal.timeout(12_000) });
-      if (!antwoord.ok) throw new Error(`Server gaf ${antwoord.status}`);
-      staat.data = await antwoord.json();
-      staat.fout = false;
-    } catch {
-      staat.fout = true;
+    vulLaatsteRij(kaarten);
+    if (kaarten.length) return vervangMetFocus(lijst, ...kaarten);
+    const leeg = maak('div', 'huis-leeg');
+    const gefilterd = kamer.value || staat.zoek || staat.filter !== 'alles';
+    const term = zoek.value.trim();
+    const erbij = kamer.value || staat.filter !== 'alles' ? ' met deze filters' : '';
+    const uitleg = maak('p', 'muted', !gefilterd ? 'Geen apparaten gekoppeld.'
+      : `Geen apparaten gevonden${term ? ` voor “${term}”` : ''}${erbij}.`);
+    uitleg.setAttribute('role', 'status');
+    leeg.append(uitleg);
+    if (gefilterd) {
+      const herstel = maak('button', 'g-pil g-mat', 'Alle apparaten tonen');
+      herstel.addEventListener('click', () => {
+        kamer.value = '';
+        staat.filter = 'alles';
+        staat.zoek = zoek.value = '';
+        teken();
+        zoek.focus();
+      });
+      leeg.append(herstel);
     }
-    dataStatus.hidden = !staat.fout;
-    dataStatus.textContent = 'Niet bijgewerkt: je ziet de laatst bekende apparaatstanden. Atlas probeert het opnieuw.';
-    // Niet opnieuw tekenen terwijl iemand een schakelaar indrukt of een naam aan het typen is.
-    const kiest = lijst.contains(document.activeElement) && document.activeElement?.matches('select');
-    if (!staat.bezig.size && !schuiftNu() && !mediaBezig() && !kiest && !staat.bewerkt) teken();
+    vervangMetFocus(lijst, leeg);
   }
 
-  teken();
-  return { laad };
+  breed.addEventListener('change', () => {
+    vorige = '';
+    if (!pagina.hidden) teken();
+  });
+  return { teken };
 }
 
 type Opname = { id: string; camera: string; titel: string; tijd: string; duur: number | null; beeld: string; video: string };

@@ -65,9 +65,9 @@ Een stream loopt alleen zolang je ernaar kijkt. Bij **Alle camera's** krijgen de
 
 ## Ledpaneel
 
-Op **Huis** staan de ledtegels in de kamer waar het paneel in Home Assistant hangt (anders in het blok **Ledpaneel**): aan/uit, Tekst, Voetbal volgen, Darts volgen, Scorebord, Stop live en je eigen berichten. Elke tegel zet je net als een lamp op Vandaag met **+ Tegels** (groep Ledpaneel). Tik op Tekst (of houd een ledtegel ingedrukt) voor tekst, kleur, lopende tekst, score en je opgeslagen berichten. Het blok zet je uit in het tandwiel bij Blokken › Huis.
+Het ledpaneel is één gewone tegel met alleen de weergave van het paneel. Tik erop in **Huis → Ruimtes** of **Vandaag** voor **Bericht**, **Score** en **Live**. Je ziet een voorbeeld voordat je iets verstuurt. Bewaarde berichten zijn te bewerken en als losse tegel toe te voegen via **Vandaag → + Tegels → Ledpaneel**. Bij Score kun je de kanten omwisselen en wijzigingen herstellen. Pas bij **Op paneel** wordt de stand verzonden.
 
-Atlas vindt het paneel zelf in Home Assistant (integratie BLE LED Pixel Display): dan werken aan/uit en tekst meteen. Voetbal, darts en score lopen via LED Studio. Daarvoor:
+Via Home Assistant werkt aan/uit met de schakelaar. Met het tekstveld kun je berichten en een score als tekst tonen. Voor de grafische score, kleur, loopsnelheid, darts en voetbal gebruikt Atlas LED Studio.
 
 1. Zet in LED Studio de Atlas-sleutel aan (het installatiescript maakt `/DATA/atlas-apps/secrets/atlas-key`).
 2. Hang Atlas aan het netwerk van de Atlas-apps en vul in de compose van Atlas in:
@@ -84,6 +84,12 @@ networks:
 ```
 
 Is LED Studio even weg, dan gaan aan/uit en tekst vanzelf via Home Assistant. Tandwiel › Koppelingen laat zien welke weg Atlas gebruikt en of de Bluetooth-brug werkt.
+
+## Televisies
+
+In **Huis → Ruimtes** en op **Vandaag** toont één tegel per tv de naam en huidige status. Tik erop voor een apart venster met beschikbare ingangen, volume en afspeelknoppen. Sluit het venster met het kruisje of Escape. Met een Android TV-koppeling komen daar een afstandsbediening en snelkoppelingen bij. Veeg over de richtingstoetsen of gebruik de pijlen. Via **Vandaag → Bewerk** pas je de snelkoppelingen van een vastgezette tv per profiel aan.
+
+**Vuur** opent een haardvideo via de Android TV Remote-koppeling. **Open Haard** vraagt de losse app. **Verder kijken** gebruikt een actieve Jellyfin-speler op de tv. Kies die speler voordat je een titel hervat. Profielen kiezen de tegelindeling en delen de toegang tot de woning.
 
 ## Meldingen van Frigate
 

@@ -23,6 +23,17 @@ test('the four tabs are valid start screens, anything else is refused', () => {
   assert.deepEqual(instellingen().start, { breed: 'huis', smal: 'media' });
 });
 
+test('a saved LED message keeps its speed, older ones get 60', () => {
+  const b = { id: 'a', tekst: 'Eten is klaar', kleur: '#FFC98A', lopend: true };
+  const bewaar = (extra) => zetInstellingen({ ledpaneel: { berichten: [{ ...b, ...extra }] } });
+  for (const [extra, snelheid] of [[{}, 60], [{ snelheid: 1 }, 1], [{ snelheid: 25 }, 25], [{ snelheid: 100 }, 100]]) {
+    assert.equal(bewaar(extra), null);
+    assert.deepEqual(instellingen().ledpaneel.berichten, [{ ...b, kleur: '#ffc98a', snelheid }]);
+  }
+  for (const snelheid of [0, 101, 2.5, '25']) assert.equal(bewaar({ snelheid }), 'Snelheid is 1 tot 100');
+  assert.equal(instellingen().ledpaneel.berichten[0].snelheid, 100);
+});
+
 test('the name for the greeting is trimmed and kept short', () => {
   assert.equal(zetInstellingen({ profiel: { naam: '  Vince ' } }), null);
   assert.equal(instellingen().profiel.naam, 'Vince');

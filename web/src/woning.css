@@ -207,12 +207,6 @@
 .tv-snelkoppelingen summary { min-height: 44px; padding: 12px 2px; color: var(--primary); font-size: 12px; }
 .tv-snelkoppelingen label { display: flex; align-items: center; min-height: 44px; gap: 8px; }
 .tv-snelkoppelingen .tv-rij { grid-column: 1 / -1; }
-.tv-snelkoppelingen .tv-toets { flex-grow: 0; flex-basis: auto; padding-inline: 12px; background: #ffffff0d; }
-.tv-snelkoppelingen .tv-toets::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--appkleur, var(--primary)); }
-.tv-toets[data-app="youtube"] { --appkleur: #ff7479; }
-.tv-toets[data-app="netflix"] { --appkleur: #f25268; }
-.tv-toets[data-app="prime"] { --appkleur: #72c9f7; }
-.tv-toets[data-app="disney"] { --appkleur: #9aa8ff; }
 @media (max-width: 360px) {
   .tv-dialog .paneel { padding: 15px; }
 }

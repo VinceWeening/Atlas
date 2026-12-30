@@ -484,7 +484,7 @@ body { font-family: var(--sans); color: var(--g-tekst); background: var(--grond)
   cursor: pointer;
 }
 .g-segment button:hover { color: var(--g-tekst); }
-.g-segment button[aria-pressed="true"] { background: var(--g-glas-gekozen); color: var(--g-tekst); }
+.g-segment button:is([aria-pressed="true"], [aria-selected="true"]) { background: var(--g-glas-gekozen); color: var(--g-tekst); }
 .g-samenvatting { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .g-samenvatting p { margin: 0; font-size: 18px; font-weight: 500; color: var(--g-tekst-2); }
 #huis-ruimtes > .g-sectie:first-of-type { margin-top: 24px; }
@@ -763,6 +763,8 @@ body { font-family: var(--sans); color: var(--g-tekst); background: var(--grond)
 }
 /* Achter een open venster blijft de pagina stil staan. */
 html:has(.g-app dialog[open]) { overflow: hidden; }
+/* Glas is relatief geplaatst; bij een venster sprong de pagina daardoor bij openen naar boven. */
+dialog.gl:modal { position: fixed; }
 .g-app .opdracht-kop { padding: 12px 16px; }
 .g-app .lbl { font-family: var(--sans); font-size: 12px; font-weight: 650; letter-spacing: 0.06em; color: var(--g-tekst-2); }
 .g-app .knop {
@@ -940,8 +942,9 @@ html:has(.g-app dialog[open]) { overflow: hidden; }
 
 .g-led-sectie .g-sectie-kop h2 { margin-right: auto; }
 .g-led-sectie .g-sectie-kop .g-klein { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.g-led .gl-in { display: grid; gap: 16px; }
-.g-led-inhoud { display: grid; gap: 18px; }
+/* Eén kolom van minmax(0, 1fr): een lang bericht op één regel mag de breedte van het venster nooit bepalen. */
+.g-led .gl-in { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.g-led-inhoud { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
 /* Een smalle zwarte strook in de verhouding van het paneel (64×16), met de tekst in een puntjesletter. */
 .g-led-voorbeeld {
   display: grid;
@@ -967,7 +970,7 @@ html:has(.g-app dialog[open]) { overflow: hidden; }
 .g-led-voorbeeld[data-aan="false"] { opacity: 0.55; }
 .g-led-staat { margin: -8px 0 0; }
 .g-led-let-op { margin: -8px 0 0; color: var(--warm-licht); }
-.g-led-vorm { display: grid; gap: 10px; }
+.g-led-vorm { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .g-led-label { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .g-led-label .lbl { margin: 0; }
 .g-led-vorm .inst-veld { width: 100%; box-sizing: border-box; }
@@ -984,7 +987,7 @@ html:has(.g-app dialog[open]) { overflow: hidden; }
 .g-led-kleur:focus-visible { outline: 2px solid var(--ijs); outline-offset: 2px; }
 .g-led-loop { display: flex; align-items: center; gap: 8px; min-height: 44px; color: var(--g-tekst-2); }
 .g-led-loop input { width: 20px; height: 20px; accent-color: var(--ijs); }
-.g-led-score, .g-led-berichten { display: grid; gap: 10px; }
+.g-led-score, .g-led-berichten { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .g-led-score h3, .g-led-berichten h3 { margin: 0; }
 .g-led-berichten p { margin: 0; }
 .g-led-score-rij { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
@@ -995,8 +998,6 @@ html:has(.g-app dialog[open]) { overflow: hidden; }
 .g-led-bericht { display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .g-led-bericht-tekst { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 10px; }
 .g-led-bericht-tekst::before { content: ''; flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--kleur); box-shadow: 0 0 0 1px rgba(127, 127, 140, 0.45); }
-#led-open { white-space: nowrap; }
-@media (max-width: 760px) { #led-regel { display: none; } }
 .g-led-weg { min-width: 44px; justify-content: center; }
 .g-led-onder { justify-content: flex-start; }
 

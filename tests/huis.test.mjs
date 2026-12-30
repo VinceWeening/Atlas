@@ -17,8 +17,8 @@ const routes = (t, backend = new VoorbeeldHuis()) => {
   const app = Fastify();
   huisBeheer(app, backend);
   t.after(() => app.close());
-  return async (pad, status = 200, payload) => {
-    const r = await app.inject({ url: '/api/huis/' + pad, method: payload ? 'PUT' : 'GET', payload });
+  return async (pad, status = 200, payload, method = payload ? 'PUT' : 'GET') => {
+    const r = await app.inject({ url: '/api/huis/' + pad, method, payload });
     assert.equal(r.statusCode, status, r.body);
     return r.json();
   };
@@ -257,12 +257,70 @@ test('native HA stuurt alleen gevalideerde configuratie naar de geregistreerde s
     ['http://ha.test/api/services/automation/turn_off', 'POST', { entity_id: 'automation.nacht', stop_actions: false }],
   ]);
 });
+test('demo verwijdert precies één eigen regel, alleen met de versie van het openen', async (t) => {
+  const huis = new VoorbeeldHuis();
+  const api = routes(t, huis);
+  const nieuw = leesRegel('scene', { name: 'Weg ermee', entities: { 'light.bureau': 'on' } });
+  await api('regels', 200, { id: null, versie: null, regel: nieuw });
+  const voor = (await api('regels')).regels;
+  const kop = voor.find((x) => x.naam === 'Weg ermee');
+  const open = await api('regels/' + kop.id);
+  await api('regels/' + kop.id, 400, undefined, 'DELETE'); // zonder versie
+  await api('regels/' + kop.id + '?versie=' + '0'.repeat(64), 409, undefined, 'DELETE');
+  await api('regels/scene.bestaat_niet?versie=' + open.versie, 404, undefined, 'DELETE');
+  await api('regels/light.bureau?versie=' + open.versie, 400, undefined, 'DELETE');
+  await api('regels/' + kop.id + '?versie=' + open.versie, 200, undefined, 'DELETE');
+  const na = (await api('regels')).regels;
+  assert.deepEqual(na.map((x) => x.id), voor.filter((x) => x.id !== kop.id).map((x) => x.id));
+  assert.ok(!(await huis.apparaten()).overig.some((a) => a.naam === 'Weg ermee'));
+  await api('regels/' + kop.id + '?versie=' + open.versie, 404, undefined, 'DELETE');
+});
+test('native HA verwijdert alleen via de sleutel en nooit een regel uit YAML of na een wijziging', async (t) => {
+  const ha = new HomeAssistant({ url: 'http://ha.test', token: 'test-only' });
+  const api = routes(t, ha),
+    calls = [];
+  let avond = { id: '543', name: 'Avond', entities: { 'light.keuken': 'off' } };
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (url.endsWith('/api/states'))
+      return Response.json([
+        { entity_id: 'scene.avond', attributes: { id: '543', friendly_name: 'Avond' } },
+        { entity_id: 'scene.yaml', attributes: { friendly_name: 'Uit YAML' } },
+        { entity_id: 'automation.raar', attributes: { id: '77', friendly_name: 'Raar' } },
+        { entity_id: 'light.keuken', attributes: {} },
+      ]);
+    if (url === 'http://ha.test/api/config/scene/config/543' && !init.method) return Response.json(avond);
+    if (url === 'http://ha.test/api/config/automation/config/77' && !init.method)
+      return Response.json({
+        id: '78',
+        alias: 'Raar',
+        triggers: [{ trigger: 'sun', event: 'sunset' }],
+        conditions: [],
+        actions: [{ action: 'light.turn_on', target: { entity_id: 'light.keuken' } }],
+      });
+    calls.push([url, init.method]);
+    return Response.json({ result: 'ok' });
+  });
+  const open = await api('regels/scene.avond');
+  await api('regels/scene.yaml?versie=' + open.versie, 404, undefined, 'DELETE');
+  const raar = await api('regels/automation.raar', 200);
+  await api('regels/automation.raar?versie=' + raar.versie, 409, undefined, 'DELETE'); // sleutel klopt niet met id
+  const eerder = avond;
+  avond = { ...avond, name: 'Avond (elders gewijzigd)' };
+  await api('regels/scene.avond?versie=' + open.versie, 409, undefined, 'DELETE');
+  assert.deepEqual(calls, []);
+  avond = eerder;
+  await api('regels/scene.avond?versie=' + open.versie, 200, undefined, 'DELETE');
+  assert.deepEqual(calls, [['http://ha.test/api/config/scene/config/543', 'DELETE']]);
+});
 test('camera-instellingen verdwijnen uit de lijst, dubbele tv-entiteiten vormen één tegel', async () => {
-  const src = readFileSync(new URL('../web/src/huis-ui.ts', import.meta.url), 'utf8');
-  const js = ts.transpileModule(src, {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
-  }).outputText;
-  const ui = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
+  const alsModule = (naam, vervang = (js) => js) => {
+    const { outputText } = ts.transpileModule(readFileSync(new URL('../web/src/' + naam, import.meta.url), 'utf8'), {
+      compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
+    });
+    return 'data:text/javascript;base64,' + Buffer.from(vervang(outputText)).toString('base64');
+  };
+  const ui = await import(alsModule('huis-ui.ts', (js) => ['vensterhulp', 'gewonetaal'].reduce(
+    (uit, naam) => uit.replace(`'./${naam}'`, JSON.stringify(alsModule(naam + '.ts'))), js)));
   const tv = { id: 'media_player.tv_achter', soort: 'media_player', naam: 'TV achter' };
   const lijst = ui.hoofdApparaten([
     tv,

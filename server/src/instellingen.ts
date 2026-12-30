@@ -84,7 +84,7 @@ export type Instellingen = {
   /** Ledpaneel: eigen berichten die je met één tik op het paneel zet (en als tegel kunt vastzetten). */
   ledpaneel: { berichten: Bericht[] };
 };
-export type Bericht = { id: string; tekst: string; kleur: string; lopend: boolean };
+export type Bericht = { id: string; tekst: string; kleur: string; lopend: boolean; /** 1 tot 100; oudere berichten hebben 60. */ snelheid: number };
 
 const standaard: Instellingen = {
   blokken: Object.fromEntries(BLOKKEN.map((b) => [b, !STANDAARD_UIT.includes(b)])) as Record<Blok, boolean>,
@@ -357,8 +357,11 @@ export function zetInstellingen(nieuw: unknown): string | null {
         if (!tekst || tekst.length > 80) return 'Een bericht is 1 tot 80 tekens';
         if (typeof b.kleur !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(b.kleur)) return 'Ongeldige kleur';
         if (typeof b.lopend !== 'boolean') return 'Ongeldig bericht';
+        // Berichten van vóór dit veld liepen altijd op 60.
+        const snelheid = b.snelheid ?? 60;
+        if (!Number.isInteger(snelheid) || snelheid < 1 || snelheid > 100) return 'Snelheid is 1 tot 100';
         const id = typeof b.id === 'string' && /^[a-z0-9]{1,12}$/.test(b.id) ? b.id : Math.random().toString(36).slice(2, 10);
-        lijst.push({ id, tekst, kleur: b.kleur.toLowerCase(), lopend: b.lopend });
+        lijst.push({ id, tekst, kleur: b.kleur.toLowerCase(), lopend: b.lopend, snelheid });
       }
       volgende.ledpaneel.berichten = lijst;
     }

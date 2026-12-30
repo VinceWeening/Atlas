@@ -1,0 +1,1137 @@
+#scherm-huis .huis-details {
+  position: absolute;
+  inset: 4px 4px auto auto;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--g-tekst);
+  font-size: 0.8125rem;
+  letter-spacing: 1px;
+  cursor: pointer;
+}
+#scherm-huis .g-tegel-vak[data-aan="true"] .huis-details { color: var(--g-aan-tekst-2); }
+#scherm-huis .huis-details:is(:hover, :focus-visible) { background: #80808030; }
+.huis-leeg { display: grid; justify-items: start; gap: 12px; }
+#tegel-venster .g-naam-rij button { min-height: 44px; }
+/* Het lampvenster: de hele rij is de schakelaar. */
+#tegel-venster .huis-schakelrij {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  margin-top: 10px;
+  padding: 8px 14px;
+  border: 1px solid var(--g-mat-rand);
+  border-radius: 18px;
+  background: var(--g-mat);
+  color: var(--g-tekst);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+#tegel-venster .huis-schakelrij:disabled { cursor: default; opacity: .55; }
+#tegel-venster .huis-schakelrij-label { flex: 1; min-width: 0; }
+#tegel-venster .huis-schakelrij-waarde { font-size: 0.875rem; font-weight: 500; color: var(--g-tekst-2); }
+.huis-spoor { position: relative; flex: none; width: 51px; height: 31px; border-radius: 999px; background: #707786; transition: background-color 140ms ease-out; }
+.huis-spoor::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 30%);
+  transition: transform 140ms ease-out;
+}
+[aria-checked="true"] > .huis-spoor { background: #248b45; }
+
+[aria-checked="true"] > .huis-spoor::before { transform: translateX(20px); }
+@media (prefers-reduced-motion: reduce) { .huis-spoor, .huis-spoor::before { transition: none; } }
+#tegel-venster .huis-bediening .lamp-schuiven { display: flex; margin-top: 14px; }
+.huis-snel { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-block: 2px 8px; }
+.huis-snel button {
+  min-height: 44px;
+  border: 1px solid var(--g-mat-rand);
+  border-radius: 999px;
+  background: var(--g-mat);
+  color: var(--g-tekst);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.huis-snel button[aria-pressed="true"] { border-color: transparent; background: var(--g-tekst); color: var(--grond); }
+#tegel-venster :is(.huis-schakelrij, .huis-snel button):focus-visible { outline: 3px solid var(--g-focus); outline-offset: 2px; }
+#tegel-venster .media-bediening { margin-top: 12px; }
+#tegel-venster .media-bron { width: 100%; min-height: 44px; }
+
+/* Ledpaneel: herhalen is over de hele regel aan te tikken. */
+.g-app .g-led-loop { min-height: 48px; cursor: pointer; }
+.g-app .g-led-loop input { flex: none; width: 26px; height: 26px; }
+#tegel-venster .g-naam-rij + p { margin-top: 10px; }
+[data-thema="licht"] #apparaten-filters button[aria-pressed="true"] { color: #123759; background: #d1e6ff; }
+#scenes .g-tegel-vak:is([data-aan="true"], :has([aria-busy="true"])) .g-tegel-staat {
+  display: block;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+#scenes .g-tegel-vak:is([data-aan="true"], :has([aria-busy="true"])) .g-tegel-icoon svg { display: none; }
+#scenes .g-tegel-vak:is([data-aan="true"], :has([aria-busy="true"])) .g-tegel-icoon::before {
+  content: "✓";
+  font-size: 1.25rem;
+}
+#scenes .g-tegel-vak:has([aria-busy="true"]) .g-tegel-icoon::before { content: "…"; }
+#scenes .g-tegel-tekst { min-width: min(4.5rem, 100%); }
+#scherm-huis .huis-lichtstand { min-height: 44px; display: grid; align-content: center; }
+#scherm-huis .huis-lichtstand #lampen-plekken { line-height: 1.4; }
+@media (min-width: 1440px) {
+  #scherm-huis:not([data-storing=true]) .g-samenvatting { min-height: 102px; }
+}
+.lamp-label { display: none; }
+#tegel-venster .lamp-schuiven .schuif {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 8px;
+  align-items: center;
+}
+#tegel-venster .lamp-label {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 550;
+}
+#tegel-venster .lamp-schuiven .schuif input {
+  grid-area: 2 / 1 / 3 / -1;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+}
+#tegel-venster .lamp-schuiven .schuif-waarde {
+  grid-area: 1 / 2;
+  width: auto;
+  color: var(--g-tekst-2);
+}
+
+/* De schakelaar van een automatisering is een echte knop van 59 bij 44; het spoor daarbinnen is 51 bij 31. */
+#scherm-huis #huis-regels .hb-regellijst .hb-regel button.schakelaar[aria-checked] {
+  position: relative;
+  isolation: isolate;
+  width: 59px;
+  min-width: 59px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  overflow: visible;
+}
+#scherm-huis #huis-regels .hb-regel button.schakelaar[aria-checked]::after {
+  content: '';
+  display: block;
+  position: absolute;
+  z-index: -1;
+  inset: 6.5px 4px;
+  width: auto;
+  height: auto;
+  border-radius: 999px;
+  background: #707786;
+  box-shadow: none;
+  transform: none;
+}
+#scherm-huis #huis-regels .hb-regel button.schakelaar[aria-checked="true"]::after { background: #248b45; }
+#scherm-huis #huis-regels .hb-regel button.schakelaar[aria-checked]::before { top: 8.5px; left: 6px; background: #fff; }
+
+/* Editor: uitleg bij het veld dat nog niet klopt. */
+.hb .hb-veldfout { font-size: 0.8125rem; font-weight: 550; line-height: 1.35; color: #ffb6ad; }
+[data-thema="licht"] .hb .hb-veldfout { color: #a1251d; }
+/* De regeleditor zegt bovenaan wat er nog mist. */
+.hb .hb-nodig { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.hb .hb-nodig[hidden] { display: none; }
+.hb .hb-nodig > span { color: var(--g-tekst-2); font-size: 0.8125rem; font-weight: 600; }
+.hb .hb-nodig button { min-height: 44px; padding-inline: 14px; font-size: 0.875rem; }
+.hb [aria-invalid="true"], .hb button.hb-mist { border-color: currentColor; box-shadow: inset 0 0 0 1px #ff8f84; }
+[data-thema="licht"] .hb :is([aria-invalid="true"], button.hb-mist) { box-shadow: inset 0 0 0 1px #c0342b; }
+.hb-kleurstaal { display: inline-block; width: 20px; height: 20px; border: 1px solid var(--g-mat-rand); border-radius: 50%; vertical-align: -4px; }
+
+#scherm-huis #huis-regels .hb-regel > div { flex-basis: 0; overflow-wrap: anywhere; }
+#scherm-huis #huis-regels .hb-regel button:not(.schakelaar) { padding-inline: 12px; }
+.app[data-scherm=huis] #lucht .hemel { display: none; }
+#scherm-huis .huis-soort { display: none; }
+@media (max-width: 600px) {
+  #scherm-huis #apparaten-filters { display: none; }
+  #scherm-huis .huis-soort {
+    display: block;
+    width: 100%;
+    border: 1px solid var(--hu-veld-rand);
+    border-radius: 999px;
+    min-height: 44px;
+    padding-inline: 16px;
+  }
+  #scherm-huis .pagina-kop { gap: 8px; }
+}
+#scherm-huis #huis-regels .hb-regel .hb-start { width: 88px; }
+#scherm-huis #huis-regels .hb-regel button[aria-busy="true"] { opacity: .7; cursor: progress; }
+#scherm-huis #huis-regels .hb-regel .hb-uitleg {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  line-height: 1.35;
+  margin: 3px 0 0;
+}
+#scherm-huis #huis-regels .hb-regel .hb-uitleg.hb-laadt { min-height: 2.7em; }
+#huis-regels .hb-regel button svg { display: none; }
+#huis-regels .huis-storing { margin-bottom: 16px; }
+@media (max-width: 500px), (min-width: 900px) and (max-width: 1020px) {
+  #scherm-huis #huis-regels .hb-regel[data-id] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content 44px;
+    gap: 5px;
+    padding: 9px 10px;
+  }
+  #scherm-huis #huis-regels .hb-regel > :is(svg, .g-icoon), #huis-regels .hb-regel button span { display: none; }
+  #scherm-huis #huis-regels .hb-regel button:last-child { padding: 0; width: 44px; }
+  #huis-regels .hb-regel button svg { display: block; }
+}
+@media (max-width: 360px) {
+  #scherm-huis #huis-regels .hb-zoek :is(input, select) { padding-inline: 12px; }
+  #scherm-huis #huis-regels .hb-regel > div { padding: 0; }
+  #scherm-huis #huis-regels .hb-regel:has(.schakelaar) > div { display: contents; }
+  #scherm-huis #huis-regels .hb-regel .hb-sub { grid-column: 1 / -1; margin: 0; }
+  #scherm-huis #huis-regels .hb-regel .schakelaar { grid-area: 1 / 2; }
+  #scherm-huis #huis-regels .hb-regel .schakelaar + button { grid-area: 1 / 3; }
+  #scherm-huis #huis-regels .hb-regel[data-id] { gap: 0 5px; padding-block: 4px; }
+}
+.huis-lichtstand { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+#scherm-huis .huis-lichtstand p { color: var(--g-tekst); font-weight: 600; }
+#lampen-plekken { font-size: 0.875rem; color: var(--g-tekst-2); }
+#scherm-huis .huis-kamer {
+  flex: 0 0 auto;
+  width: 200px;
+  border-radius: 999px;
+  min-height: 44px;
+  max-width: 100%;
+  border: 1px solid var(--hu-veld-rand);
+  padding-inline: 16px;
+}
+@media (max-width: 600px) {
+  #scherm-huis .pagina-kop :is(.huis-soort, .huis-kamer) {
+    flex: 1 1 8.5em;
+    min-width: 0;
+    width: auto;
+    padding-inline: 12px;
+    font-size: 0.9375rem;
+  }
+  #scherm-huis .pagina-zoek { flex-basis: 100%; min-width: 0; }
+}
+
+/* De bevestiging blijft boven het formulier staan, ook op kleine telefoons. */
+dialog.hb.hb-venster[role="alertdialog"] {
+  width: min(390px, 100vw - 28px) !important;
+  height: fit-content;
+  max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overflow: auto;
+  gap: 12px;
+  padding: clamp(16px, 5vw, 22px);
+  border: 1px solid var(--hb-lijn);
+  border-radius: 24px;
+}
+.hb-venster[role="alertdialog"] > * { flex: none; }
+.hb-venster[role="alertdialog"] .hb-rij { flex-wrap: nowrap; gap: 8px; }
+.hb-venster[role="alertdialog"] h2 { font-size: 1.125rem; line-height: 1.25; }
+.hb-venster[role="alertdialog"] .hb-rond { flex: 0 0 44px; height: 44px; }
+.hb-venster[role="alertdialog"] .hb-inhoud { padding: 0; overflow: visible; line-height: 1.5; }
+.hb-venster[role="alertdialog"] footer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin-top: 6px;
+}
+.hb-venster[role="alertdialog"] footer button { min-height: 46px; font-size: 0.9375rem; }
+.hb-venster[role="alertdialog"] footer .hb-weg { color: #ffb6ad; }
+[data-thema="licht"] .hb-venster[role="alertdialog"] footer .hb-weg { color: #a1251d; }
+
+/* Raakvlakken in de editor en de bevestiging: overal minstens 44 px. */
+.hb-venster.hb-breed :is(button, select, input:not([type='checkbox'], [type='range'], [type='color'])) { min-height: 44px; }
+.hb-venster.hb-breed .hb-rond { width: 44px; height: 44px; }
+.hb-venster.hb-breed .hb-week button { min-width: 44px; }
+.hb-venster.hb-breed .hb-inhoud { scroll-padding-block: 8px; }
+
+/* De bediening blijft staan bij een fout of nieuwe poging. Alleen de inhoud scrolt. */
+.g-app[data-scherm="huis"] :is(#tegel-venster, #tv-dialog, dialog.g-led) { overflow: hidden; }
+.g-app[data-scherm="huis"] :is(#tegel-venster, #tv-dialog, dialog.g-led) > .gl-in {
+  display: flex;
+  flex-direction: column;
+  max-height: inherit;
+  min-height: 0;
+  gap: 8px;
+}
+.g-app[data-scherm="huis"] :is(#tegel-inhoud, #tv-bediening, .g-led-inhoud) {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  margin-inline: -4px;
+}
+.g-app[data-scherm="huis"] :is(.huis-terugkoppeling, .g-led-feedback, [id="tv-status"], .tv-scherm-melding, .hb-venster > .hb-melding) {
+  flex: none;
+  min-height: 0;
+  max-height: 25dvh;
+  overflow-y: auto;
+  margin: 0;
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+/* Leeg: geen strook, geen tussenruimte. Het vak blijft bestaan, zodat een schermlezer de volgende melding hoort. */
+.g-app[data-scherm="huis"] dialog :is(.huis-terugkoppeling, .g-led-feedback, [id="tv-status"], .tv-scherm-melding, .hb-melding):empty {
+  position: absolute;
+  display: block;
+  width: 1px;
+  height: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+/* Buiten het scrollvak, naast de vaste voettekst. */
+.g-app[data-scherm="huis"] dialog [data-laag]:not(:empty, [data-blijft]) {
+  position: static;
+  flex: none;
+  margin: 0;
+  overflow: auto;
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 10px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 48px;
+  max-height: 45dvh;
+  padding: 6px 14px;
+  border: 1px solid rgb(255 255 255 / 22%);
+  border-radius: 16px;
+  background: #26324a;
+  color: #f6f9ff;
+  box-shadow: none;
+  line-height: 1.3;
+}
+.g-app[data-scherm="huis"] dialog [data-laag]:not(:empty, [data-blijft]):is([data-fout="true"], :has(.g-venster-fout)) { border-color: #e59a90; background: #54292d; color: #fff3ef; }
+:root[data-thema="licht"] .g-app[data-scherm="huis"] dialog [data-laag]:not(:empty, [data-blijft]) { border-color: rgb(28 28 30 / 18%); background: #fff; color: #1c1c1e; box-shadow: none; }
+:root[data-thema="licht"] .g-app[data-scherm="huis"] dialog [data-laag]:not(:empty, [data-blijft]):is([data-fout="true"], :has(.g-venster-fout)) { border-color: #c0342b; background: #ffeae7; }
+.g-app[data-scherm="huis"] dialog [data-laag] .g-venster-fout { width: 100%; padding: 0; border: 0; background: none; color: inherit; }
+.g-app[data-scherm="huis"] dialog [data-laag]:not(:empty) button { min-height: 44px; margin-right: -6px; padding: 6px 14px; border: 0; border-radius: 999px; background: var(--hu-primair); color: var(--hu-primair-inkt); font: inherit; font-weight: 650; cursor: pointer; }
+/* Uitleg die moet blijven staan, zoals het koppelen van de tv, staat gewoon onderaan in het venster. */
+.g-app[data-scherm="huis"] #tv-status[data-blijft]:not(:empty) { padding-block: 8px 0; border-top: 1px solid var(--g-mat-rand); }
+
+/* Onder de rand staat nog meer: de laatste regel vervaagt. */
+.g-app[data-scherm="huis"] dialog :is(#tegel-inhoud, #tv-bediening, .g-led-inhoud, .tv-inhoud, .hb-inhoud)[data-meer="true"] {
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 20px), rgb(0 0 0 / 35%));
+  mask-image: linear-gradient(#000 calc(100% - 20px), rgb(0 0 0 / 35%));
+}
+.g-app[data-scherm="huis"] .g-venster-fout { margin: 0; }
+
+.g-app[data-scherm="huis"] .hb-inhoud:focus-visible { outline: 2px solid var(--g-focus); outline-offset: 2px; }
+.g-app[data-scherm="huis"] #tegel-venster .schuif:has(input:disabled) input { opacity: .5; }
+.g-app[data-scherm="huis"] #tegel-venster .g-details-icoon { flex: none; }
+.g-app[data-scherm="huis"] #huis-regels .huis-storing button { border-radius: 999px; }
+.g-app[data-scherm="huis"] .hb-stap > .hb-acties button { min-width: 44px; }
+.g-app[data-scherm="huis"] .hb-sluit svg { width: 18px; height: 18px; color: inherit; }
+.g-app[data-scherm="huis"] :is(.hb-sluit, .tv-sluit) { flex: 0 0 44px; width: 44px; height: 44px; padding: 0; }
+.g-app[data-scherm="huis"] .g-tab { min-height: 44px; }
+.g-app[data-scherm="huis"] :is(#tegel-venster, #tv-dialog, dialog.g-led) .kop { flex: none; }
+@media (max-width: 600px), (max-height: 500px) and (pointer: coarse) {
+  .g-app[data-scherm="huis"] #tegel-venster > .gl-in { height: 100%; }
+  .g-app[data-scherm="huis"] :is(#tegel-inhoud, #tv-bediening, .g-led-inhoud) { flex: 1; align-content: start; }
+}
+@media (min-width: 601px) {
+  .g-app[data-scherm="huis"] :is(#tegel-venster, #tv-dialog, dialog.g-led) > .gl-in { max-height: calc(88dvh - 4px); }
+}
+.g-app[data-scherm="huis"] :is(.hb-primair, .g-led .g-sterk-knop, #tegel-venster .g-naam-rij .knop,
+  .tv-scherm .tv-inhoud:not(:has(> .tv-aanzetten)) .hb-hervat, .tv-scherm .hb-transport .hb-rond:only-child, .tv-scherm .hb-transport .hb-rond:nth-child(2):not(:last-child),
+  #tv-dialog [data-toets="DPAD_CENTER"]) { background: var(--hu-primair); color: var(--hu-primair-inkt); border-color: transparent; }
+.g-app[data-scherm="huis"] #tegel-venster :is(.lamp-label, .g-klein) { font-size: .875rem; }
+.g-app[data-scherm="huis"] #tegel-venster :is(.huis-schakelrij, .huis-snel button, input, .schuif-waarde) { font-size: 1rem; }
+.g-app[data-scherm="huis"] #tegel-venster .g-naam-rij { grid-template-columns: minmax(0, 1fr) auto; }
+.g-app[data-scherm="huis"] #tegel-venster .kamer-naam { font-size: 1.25rem; }
+.g-app[data-scherm="huis"] .tv-scherm .hb-body .hb-snel { grid-template-columns: repeat(auto-fit, minmax(min(3.75rem, 100%), 1fr)); }
+@container (max-width: 24rem) {
+  .tv-scherm .hb-body .hb-rij { display: grid; grid-template-columns: minmax(0, 1fr) 44px; row-gap: 8px; }
+  .tv-scherm .hb-body .tv-terug { order: 0; }
+  .tv-scherm .hb-body .hb-acties { grid-column: 1 / -1; }
+}
+@media (min-width: 1600px) {
+  #scherm-huis { --hu-tegel-gat: 16px; --hu-gat: 24px; }
+  #scherm-huis :is(#ruimtes, #apparaten-lijst) .g-tegels { grid-auto-rows: minmax(clamp(132px, 7.6vw, 160px), auto); }
+  #scherm-huis :is(.g-tegel-naam, .g-samenvatting p, .g-scenes .g-tegel-naam, #huis-regels .hb-regel strong) { font-size: clamp(1.0625rem, .95vw, 1.25rem); }
+  #scherm-huis :is(.g-tegel-staat, .g-klein, .hb-sub, .g-segment button) { font-size: 0.9375rem; }
+  #scherm-huis :is(.g-ruimte h2, .kamer-naam, #huis-regels .hb-regellijst h2) { font-size: 1.3125rem; }
+  #scherm-huis .g-scenes .g-tegel { min-height: 62px; }
+  #scherm-huis .g-ruimte { padding: 20px; }
+}
+/* Ronde 11 ----------------------------------------------------------------------------------------------- */
+
+/* Lettergroottes van Glas in rem, zodat ook tabs, tegels en koppen meegroeien met een grotere standaardletter. */
+:where(.g-app[data-scherm="huis"]) .g-tab { font-size: .875rem; }
+:where(.g-app[data-scherm="huis"]) .g-tegel-naam { font-size: 1rem; }
+:where(.g-app[data-scherm="huis"]) :is(.g-tegel-staat, .g-klein) { font-size: .8125rem; }
+:where(.g-app[data-scherm="huis"]) .g-scenes .g-tegel-naam { font-size: .9375rem; }
+:where(.g-app[data-scherm="huis"]) .g-segment button { font-size: .8125rem; }
+:where(.g-app[data-scherm="huis"]) dialog .g-pil { font-size: .8125rem; }
+:where(.g-app[data-scherm="huis"]) dialog.g-led { font-size: .9375rem; }
+:where(.g-app[data-scherm="huis"]) .g-led-bericht-tekst { font-size: .9375rem; }
+:where(.g-app[data-scherm="huis"]) .g-led-getal { font-size: 1.75rem; }
+:where(.g-app[data-scherm="huis"]) .g-led-streep { font-size: 1.375rem; }
+#scherm-huis .g-datum { font-size: .9375rem; }
+#scherm-huis .g-titel { font-size: 2.75rem; }
+#scherm-huis .g-pil { font-size: .8125rem; }
+#scherm-huis .g-sectie-kop h2 { font-size: 1.25rem; }
+#scherm-huis .g-ruimte .g-sectie-kop h2 { font-size: 1.125rem; }
+#scherm-huis #lampen-plekken { font-size: .875rem; }
+.g-app[data-scherm="huis"] :is(.g-toast-tekst, .toast) { font-size: .9375rem; }
+.g-app[data-scherm="huis"] dialog.gl .kamer-naam { font-size: 1.25rem; }
+.g-app[data-scherm="huis"] dialog.gl .lbl { font-size: .8125rem; }
+.g-app[data-scherm="huis"] dialog.gl .knop { font-size: .9375rem; }
+#scherm-huis :is(.lamp-info, .pagina-zoek, .naam-veld, .keuze) { font-size: 1rem; }
+.g-app[data-scherm="huis"] #tv-dialog :is(.tv-toets, .tv-select, .tv-snelkoppelingen summary) { font-size: .8125rem; }
+.g-app[data-scherm="huis"] #tv-dialog .tv-media > button { font-size: .75rem; }
+.g-app[data-scherm="huis"] #tv-dialog .tv-select select { font-size: 1rem; }
+@media (max-width: 760px) {
+  #scherm-huis .g-datum { font-size: .875rem; }
+  #scherm-huis .g-titel { font-size: min(1.9375rem, 11vw); }
+  /* Bij een grote letter krijgt het langste woord de ruimte; de tabnamen breken niet en raken elkaar niet. */
+  .g-app[data-scherm="huis"] #scherm-huis .g-segment button { flex: 1 1 0; min-width: min-content; overflow-wrap: normal; font-size: min(.8125rem, 6.4vw); }
+  #scherm-huis .g-samenvatting > .huis-lichtstand { flex: 1 1 6.5rem; }
+  .g-app[data-scherm="huis"] .g-tabs { grid-template-columns: repeat(4, minmax(min-content, 1fr)); }
+  .g-app[data-scherm="huis"] .g-tabs .g-tab { min-width: min-content; padding-inline: 2px; font-size: min(.8125rem, 6.4vw); }
+  :where(.g-app[data-scherm="huis"]) .g-tegel-naam { font-size: .9375rem; }
+}
+
+.g-app[data-scherm="huis"] .g-led-statusrij .g-led-staat { margin: 0; }
+
+/* Een tv die uit staat toont een tv, geen plaatje alsof er iets speelt. */
+.g-app[data-scherm="huis"] dialog.tv-scherm [data-staat="uit"] .tv-hoes { background: rgb(255 255 255 / 8%); }
+.g-app[data-scherm="huis"] dialog.tv-scherm [data-staat="uit"] .tv-hoes::before,
+.g-app[data-scherm="huis"] dialog.tv-scherm [data-staat="uit"] .tv-hoes::after { display: none; }
+.g-app[data-scherm="huis"] dialog.tv-scherm [data-staat="uit"] .tv-hoes > .hb-svg { display: block; width: 40%; height: 40%; opacity: .7; }
+
+/* Ledpaneel: een rij is zo hoog als zijn inhoud. Zonder dit drukt het raster de rijen bij weinig hoogte over elkaar. */
+.g-app[data-scherm="huis"] .g-led-inhoud { grid-auto-rows: max-content; }
+@media (max-height: 720px) {
+  .g-app[data-scherm="huis"] .g-led-inhoud { gap: 10px; }
+  .g-app[data-scherm="huis"] .g-led-inhoud .g-led-voorbeeld { aspect-ratio: auto; height: 84px; min-height: 0; }
+}
+@media (max-height: 500px) {
+  .g-app[data-scherm="huis"] .g-led-inhoud { gap: 8px; }
+  .g-app[data-scherm="huis"] .g-led-inhoud .g-led-voorbeeld { height: 52px; }
+  .g-app[data-scherm="huis"] .g-led-inhoud .g-led-voorbeeld span { font-size: 20px; }
+}
+.g-app[data-scherm="huis"] .g-led-bericht .g-led-weg { margin-inline-start: 10px; }
+.g-app[data-scherm="huis"] .g-led-score-acties { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.g-app[data-scherm="huis"] .g-led-score-acties > * { width: 100%; justify-content: center; white-space: normal; }
+
+/* Naam wijzigen in de lijst: veld, opslaan en annuleren naast elkaar. */
+#scherm-huis .naam-bewerk { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
+#scherm-huis .naam-bewerk .naam-veld { flex: 1; width: 0; min-width: 0; }
+#scherm-huis .apparaat .naam-bewerk .icoon-knop { margin: 0; border: 1px solid var(--g-mat-rand); border-radius: 50%; background: var(--g-mat); color: var(--g-tekst); }
+#scherm-huis .apparaat .naam-bewerk .naam-ja { border-color: transparent; background: var(--hu-primair); color: var(--hu-primair-inkt); }
+#scherm-huis [data-bewerkt] :is(.huis-rij-waarde, .soort-icoon), #scherm-huis [data-bewerkt] > .icoon-knop { display: none; }
+
+.g-app .toast[hidden] { display: none !important; }
+/* Tv: op de telefoon een heel scherm, net als lamp, ledpaneel en afstandsbediening. */
+@media (max-width: 600px), (max-height: 500px) and (pointer: coarse) {
+  .g-app[data-scherm="huis"] dialog.hb.hb-tv.tv-scherm {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    background: #0e111a;
+  }
+  .g-app[data-scherm="huis"] dialog.tv-scherm > .hb-body {
+    flex: 1;
+    padding: calc(16px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  }
+}
+.g-app[data-scherm="huis"] #tv-dialog .tv-media .tv-toets { border-radius: 16px; }
+.g-app[data-scherm="huis"] .tv-power-knop[aria-busy="true"] { opacity: .75; cursor: progress; }
+.g-app[data-scherm="huis"] .tv-power-knop[aria-busy="true"] svg { animation: tv-bezig 1.1s ease-in-out infinite alternate; }
+@keyframes tv-bezig { to { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .g-app[data-scherm="huis"] .tv-power-knop[aria-busy="true"] svg { animation: none; } }
+
+/* Telefoon liggend: kop en scènes op één lage strook, zodat de eerste lampen in beeld staan. */
+@media (max-height: 500px) and (min-width: 600px) {
+  #scherm-huis .g-scherm-kop { gap: 8px 16px; margin-bottom: 8px; }
+  #scherm-huis .g-scherm-kop .g-datum { display: none; }
+  #scherm-huis .g-titel { font-size: 1.5rem; }
+  #scherm-huis .g-samenvatting { min-height: 44px; }
+  #scherm-huis #scenes-sectie { margin-top: 4px; }
+  #scherm-huis #scenes-sectie .g-sectie-kop { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+  #scherm-huis .g-scenes .g-tegel { min-height: 46px; padding-block: 4px; }
+  #scherm-huis :is(#led-sectie, #ruimtes) { margin-top: 14px; }
+}
+
+/* Tv op een staande telefoon: de hoes vult de ruimte die over is, de knoppen blijven bij je duim. */
+@media (max-width: 600px) and (orientation: portrait) {
+  .g-app[data-scherm="huis"] dialog.tv-scherm > .hb-body { justify-content: flex-start; }
+  .g-app[data-scherm="huis"] dialog.tv-scherm .tv-inhoud { flex: 1; justify-content: space-between; }
+  .g-app[data-scherm="huis"] dialog.tv-scherm .tv-inhoud:has(> .tv-aanzetten) { justify-content: flex-start; }
+  .g-app[data-scherm="huis"] dialog.tv-scherm .hb-media:has(> .tv-hoes) { flex-direction: column; flex-wrap: nowrap; margin-block: 0 auto; text-align: center; }
+  .g-app[data-scherm="huis"] dialog.tv-scherm .hb-body .hb-media.hb-media:has(> .tv-hoes) > * { flex: none; max-width: 100%; }
+  .g-app[data-scherm="huis"] dialog.tv-scherm .hb-media > .tv-hoes { width: clamp(72px, 100dvh - 35rem, min(300px, 74vw)); border-radius: 22px; }
+}
+@media (max-width: 350px) {
+  .g-app[data-scherm="huis"] .tv-scherm .hb-body .tv-app { font-size: .75rem; letter-spacing: -.02em; }
+  .g-app[data-scherm="huis"] .tv-scherm .hb-body .hb-snel { gap: 4px; }
+}
+#scherm-huis .naam-bewerk .naam-veld:focus-visible { outline-offset: 0; }
+
+@media (max-height: 720px) and (min-width: 601px) {
+  .g-app[data-scherm="huis"] :is(dialog#tegel-venster, dialog#tv-dialog, dialog.g-led, dialog.hb.tv-scherm) { max-height: calc(100dvh - 24px); }
+  .g-app[data-scherm="huis"] :is(#tegel-venster, #tv-dialog, dialog.g-led) > .gl-in { max-height: calc(100dvh - 28px); }
+  .g-app[data-scherm="huis"] .g-led-inhoud { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .g-app[data-scherm="huis"] .g-led-inhoud > * { grid-column: 1 / -1; }
+}
+@media (max-height: 500px) and (pointer: coarse) {
+  .g-app[data-scherm="huis"] :is(dialog#tegel-venster, dialog#tv-dialog, dialog.g-led, dialog.hb.tv-scherm) { max-height: 100dvh; }
+  .g-app[data-scherm="huis"] :is(#tegel-venster, #tv-dialog, dialog.g-led) > .gl-in { max-height: none; }
+}
+@media (max-height: 500px) and (min-width: 600px) {
+  .g-app[data-scherm="huis"] .g-main { padding-top: 6px; }
+  #huis-ruimtes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+  #huis-ruimtes[hidden] { display: none; }
+  #huis-ruimtes > * { flex: 1 1 100%; min-width: 0; }
+  #huis-ruimtes > .g-samenvatting { flex: 1 1 300px; margin: 0; }
+  #huis-ruimtes > #scenes-sectie { flex: 0 1 auto; margin: 0; }
+  #huis-ruimtes > :is(#led-sectie, #ruimtes) { margin-top: 4px; }
+  #huis-ruimtes #lampen-plekken { display: none; }
+  #scherm-huis .g-ruimte { padding: 10px 14px 14px; }
+  #scherm-huis .g-ruimte .g-sectie-kop { margin-bottom: 6px; }
+  #scherm-huis #ruimtes .g-tegels { grid-auto-rows: minmax(100px, auto); }
+}
+.g-app[data-scherm="huis"] dialog.g-led :is(input[type="text"], #led-tekst) { font-size: 1rem; }
+
+/* Tv uit: aanzetten is de eerste, grote knop; daaronder staat wat de tv nog meer wekt. */
+.g-app[data-scherm="huis"] .tv-scherm .hb-body .tv-power-knop.tv-aanzetten { flex: none; order: -1; display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; height: auto; min-height: 52px; padding: 10px 18px; border-color: transparent; border-radius: 999px; background: var(--hu-primair); box-shadow: none; color: var(--hu-primair-inkt); font-size: 1rem; font-weight: 650; }
+.g-app[data-scherm="huis"] .tv-scherm .hb-body .tv-aanzetten svg { width: 22px; height: 22px; color: inherit; }
+.g-app[data-scherm="huis"] .tv-scherm .tv-uit-uitleg { flex: none; margin: 0; color: var(--tv-zacht); font-size: .875rem; line-height: 1.4; text-align: center; }
+.g-app[data-scherm="huis"] .tv-scherm .hb-body .tv-inhoud:has(> .tv-aanzetten) .hb-hervat { background: var(--tv-knop); color: var(--tv-tekst); }
+
+/* Tv op een laag, breed scherm: wat speelt en volume links, apps rechts, zodat niets onder de rand valt. */
+@media (max-height: 500px) and (min-width: 560px) {
+  .g-app[data-scherm="huis"] dialog.tv-scherm .tv-inhoud:has(> .hb-snel, > .tv-onder) { flex: 1; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); grid-auto-rows: max-content; grid-auto-flow: row dense; align-content: start; gap: 8px 16px; }
+  .g-app[data-scherm="huis"] dialog.tv-scherm .tv-inhoud:has(> .hb-snel, > .tv-onder) > * { grid-column: 1; min-width: 0; margin: 0; }
+  .g-app[data-scherm="huis"] dialog.tv-scherm .tv-inhoud > :is(.hb-snel, .tv-onder) { grid-column: 2; align-self: start; border: 0; padding-top: 0; }
+  .g-app[data-scherm="huis"] dialog.tv-scherm .hb-media > .tv-hoes { width: 64px; }
+  .g-app[data-scherm="huis"] dialog.tv-scherm .tv-volume-titel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  /* Volume op één regel: het percentage staat al in de schuif (aria-valuetext) en maakt hier ruimte voor de schuif. */
+  .g-app[data-scherm="huis"] dialog.tv-scherm .tv-volume { flex-wrap: nowrap; }
+  .g-app[data-scherm="huis"] dialog.tv-scherm .tv-volume output { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .g-app[data-scherm="huis"] dialog.tv-scherm .tv-volume input[type='range'] { min-width: 0; }
+  .g-app[data-scherm="huis"] dialog.tv-scherm .hb-body .hb-hervat { white-space: nowrap; }
+}
+/* Smaller dan 760: de afspeelknoppen op een eigen regel en de apps iets dichter op elkaar. */
+@media (max-height: 500px) and (min-width: 560px) and (max-width: 759px) {
+  .g-app[data-scherm="huis"] dialog.tv-scherm .hb-body .hb-media .hb-transport { flex: 1 0 100%; justify-content: center; }
+  .g-app[data-scherm="huis"] dialog.tv-scherm .hb-body .hb-snel { gap: 2px; }
+  .g-app[data-scherm="huis"] dialog.tv-scherm .hb-body .tv-app { font-size: .6875rem; letter-spacing: -.02em; padding-inline: 0; }
+}
+
+/* Ledpaneel op desktop en liggend op een telefoon: invoer links, het paneel en je berichten rechts, zodat de knoppen in beeld zijn. */
+@media (min-width: 900px), (max-height: 500px) and (min-width: 700px) {
+  .g-app[data-scherm="huis"] dialog.g-led .g-led-inhoud:has(> .g-led-vorm) { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-rows: max-content auto 1fr; grid-template-areas: "tabs paneel" "vorm paneel" "vorm berichten"; grid-auto-flow: row; align-content: start; gap: 8px 20px; }
+  .g-app[data-scherm="huis"] dialog.g-led .g-led-inhoud:has(> .g-led-vorm) > .g-led-tabs { grid-area: tabs; align-self: start; }
+  .g-app[data-scherm="huis"] dialog.g-led .g-led-inhoud:has(> .g-led-vorm) > .g-led-voorbeeld { grid-area: paneel; align-self: start; }
+  .g-app[data-scherm="huis"] dialog.g-led .g-led-inhoud:has(> .g-led-vorm) > .g-led-vorm { grid-area: vorm; }
+  .g-app[data-scherm="huis"] dialog.g-led .g-led-inhoud:has(> .g-led-vorm) > .g-led-berichten { grid-area: berichten; align-self: start; }
+  .g-app[data-scherm="huis"] dialog.g-led .g-led-vorm { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 12px; }
+  .g-app[data-scherm="huis"] dialog.g-led .g-led-vorm > * { grid-column: 1 / -1; }
+  .g-app[data-scherm="huis"] dialog.g-led .g-led-vorm > .g-led-loop { grid-column: 1; }
+  .g-app[data-scherm="huis"] dialog.g-led .g-led-vorm > .g-led-tempo { grid-column: 2; }
+}
+@media (max-width: 360px) and (max-height: 720px) {
+  .g-app[data-scherm="huis"] dialog.g-led .g-led-loop { font-size: .8125rem; }
+}
+
+/* Ledpaneel op een laag, breed scherm: je eigen berichten staan naast het invoerveld. */
+@media (min-width: 800px) {
+  .g-app[data-scherm="huis"] dialog.g-led:has(.g-led-vorm) { width: min(880px, calc(100vw - 32px)); max-width: calc(100vw - 32px); }
+}
+@media (max-height: 500px) and (pointer: coarse) and (min-width: 800px) {
+  .g-app[data-scherm="huis"] dialog.g-led:has(.g-led-berichten) { width: 100vw; max-width: none; }
+}
+@media (min-height: 501px) and (max-height: 720px) and (min-width: 700px) and (max-width: 899px) {
+  .g-app[data-scherm="huis"] dialog.g-led .g-led-inhoud:has(> .g-led-berichten) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-flow: row dense; align-content: start; column-gap: 20px; }
+  .g-app[data-scherm="huis"] dialog.g-led .g-led-inhoud:has(> .g-led-berichten) > .g-led-vorm { grid-column: 1; }
+  .g-app[data-scherm="huis"] dialog.g-led .g-led-inhoud:has(> .g-led-berichten) > .g-led-berichten { grid-column: 2; align-self: start; }
+}
+/* Ledpaneel op een korte telefoon: zo compact dat het eerste bericht al in beeld staat. */
+@media (max-width: 600px) and (max-height: 720px) {
+  .g-app[data-scherm="huis"] dialog.g-led > .gl-in { gap: 6px; }
+  .g-app[data-scherm="huis"] dialog.g-led > .gl-in > .kop { padding-block: 10px 0; }
+  .g-app[data-scherm="huis"] dialog.g-led .g-led-inhoud { gap: 6px; }
+  .g-app[data-scherm="huis"] dialog.g-led .g-led-inhoud .g-led-voorbeeld { height: 48px; }
+  .g-app[data-scherm="huis"] dialog.g-led .g-led-vorm { gap: 4px; }
+  .g-app[data-scherm="huis"] dialog.g-led .g-led-berichten { gap: 4px; }
+  .g-app[data-scherm="huis"] dialog.g-led .g-led-bericht { min-height: 0; row-gap: 2px; }
+}
+
+/* Storing: status en tijdstip elk op een regel; op de telefoon de herstelknop daaronder over de volle breedte. */
+.g-app[data-scherm="huis"] :is(#lampen-aan, .huis-storing p) { white-space: pre-line; }
+@media (max-width: 600px) {
+  .g-app[data-scherm="huis"] #scherm-huis[data-storing="true"] .g-samenvatting { flex-direction: column; align-items: stretch; gap: 8px; margin-bottom: 8px; }
+  .g-app[data-scherm="huis"] #scherm-huis[data-storing="true"] .g-samenvatting > .huis-lichtstand { flex: none; }
+  .g-app[data-scherm="huis"] #scherm-huis .huis-storing p { flex-basis: 100%; }
+  .g-app[data-scherm="huis"] #scherm-huis .huis-storing .g-pil { flex: 1; justify-content: center; }
+  .g-app[data-scherm="huis"] #scherm-huis[data-storing="true"] #huis-herstel { justify-content: center; }
+}
+
+/* Regels op een breed scherm: scènes met z'n drieën naast elkaar, automatiseringen houden twee kolommen voor hun uitleg. */
+@media (min-width: 900px), (min-width: 760px) and (max-height: 500px) {
+  #scherm-huis #huis-regels .hb-regellijst { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  #scherm-huis #huis-regels .hb-regellijst > .hb-regel { grid-column: span 3; }
+  #scherm-huis #huis-regels .hb-regellijst > .hb-regel:has(.hb-start) { grid-column: span 2; gap: 6px; padding-inline: 12px; }
+  #scherm-huis #huis-regels .hb-regel .hb-start { width: 72px; }
+}
+@media (min-width: 1600px) {
+  #scherm-huis #huis-regels .hb-regellijst > .hb-regel { grid-column: span 2; }
+}
+/* Tussen 900 en 1200 px past de scènenaam naast start en het potlood. */
+@media (min-width: 900px) and (max-width: 1199px), (min-width: 760px) and (max-height: 500px) {
+  #scherm-huis #huis-regels .hb-regellijst > .hb-regel[data-id]:has(.hb-start) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content 44px;
+    gap: 5px;
+    padding: 9px 10px;
+  }
+  #scherm-huis #huis-regels .hb-regel:has(.hb-start) > :is(svg, .g-icoon), #huis-regels .hb-regel:has(.hb-start) button span { display: none; }
+  #scherm-huis #huis-regels .hb-regel:has(.hb-start) button:last-child { padding: 0; width: 44px; }
+  #huis-regels .hb-regel:has(.hb-start) button svg { display: block; }
+}
+/* Op een laag scherm staan de secties dichter op elkaar, zodat de automatiseringen in beeld beginnen. */
+@media (min-width: 900px) and (max-height: 800px) {
+  #scherm-huis #huis-regels .hb-zoek { padding-top: 8px; }
+  #scherm-huis #huis-regels .hb-regellijst { row-gap: 10px; }
+  #scherm-huis #huis-regels .hb-regellijst h2 { margin-top: 6px; }
+  #scherm-huis #huis-regels .hb-regellijst > .hb-regel { min-height: 64px; padding-block: 8px; }
+}
+
+/* Regeleditor op een liggende telefoon: kop en voet dicht op elkaar, zodat de invoer de ruimte krijgt. */
+@media (max-height: 500px) {
+  .g-app[data-scherm="huis"] dialog.hb.hb-venster.hb-breed:has(.hb-stapteller) { max-height: calc(100dvh - 16px); padding: 12px 18px; gap: 8px; }
+}
+
+/* Huisbediening op korte en brede schermen. */
+[data-thema="licht"] #scherm-huis [data-soort="lamp"][data-aan="true"] .g-tegel { background: #ffebc4; }
+[data-thema="licht"] .g-app[data-scherm="huis"] dialog.hb-tv {
+  --scherm: #f2f6fc;
+  --tv-tekst: #182637;
+  --tv-zacht: #425267;
+  --tv-knop: #dce5ef;
+  --tv-keuze: #17588c;
+  color-scheme: light;
+}
+[data-thema="licht"] .g-app[data-scherm="huis"] .hb-tv .hb-body { background: linear-gradient(145deg, #fff, var(--scherm)); }
+[data-thema="licht"] .g-app[data-scherm="huis"] .hb-tv .hb-body :is(.hb-rond, .tv-power-knop, .hb-hervat, select):not(:where(.tv-aanzetten)) { background: var(--tv-knop); color: var(--tv-tekst); }
+.g-app[data-scherm="huis"] dialog.g-led .lbl { font: 600 1rem/1.3 var(--sans); text-transform: none; letter-spacing: normal; color: inherit; }
+.g-app[data-scherm="huis"] .g-led-loop { justify-content: space-between; color: inherit; }
+.g-app[data-scherm="huis"] .g-led-loop .schakelaar { flex: none; }
+.g-app[data-scherm="huis"] .g-led-bericht { display: flex; flex-wrap: wrap; gap: 6px; }
+.g-app[data-scherm="huis"] .g-led-bericht .led-stuur { flex: 1; min-width: 0; justify-content: start; }
+.g-app[data-scherm="huis"] .g-led-bericht-tekst { display: block; text-align: left; }
+.g-app[data-scherm="huis"] .g-led-bericht-tekst::before { display: inline-block; vertical-align: baseline; width: 10px; height: 10px; margin-right: 10px; border: 1px solid #74747e; box-shadow: none; }
+.led-opties:not([hidden]), .fout-acties { display: flex; flex-basis: 100%; justify-content: end; gap: 8px; }
+.fout-acties button { min-height: 44px; pointer-events: auto; }
+.g-app .toast.fout > .gl-in:has(.fout-acties), .g-app .g-venster-fout:has(.fout-acties) { display: flex; flex-wrap: wrap; gap: 6px; }
+#scherm-huis #huis-regels .hb-regel button:last-child { padding: 0; width: 44px; }
+#scherm-huis #huis-regels .hb-regel button:last-child svg { display: block; }
+@media (max-width: 600px) {
+  #scherm-huis #huis-regels .hb-zoek { flex-wrap: wrap; gap: 6px; padding-top: 4px; }
+  #scherm-huis #huis-regels .hb-zoek input { flex: 1 1 0; }
+  #scherm-huis #huis-regels .hb-zoek select { flex: 0 0 44px; appearance: none; padding: 0; color: transparent; background: var(--g-mat) center / 22px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23777f8b' stroke-width='2'%3E%3Cpath d='M2 5h20M5 12h14M9 19h6'/%3E%3C/svg%3E"); }
+  #scherm-huis #huis-regels .hb-zoek select option { color: CanvasText; background: Canvas; }
+  #scherm-huis #huis-regels .hb-zoek select:not(:has(option:first-child:checked)) { outline: 2px solid currentColor; outline-color: var(--ijs); }
+  #scherm-huis #huis-regels .hb-regellijst { row-gap: 4px; }
+  #scherm-huis #huis-regels .hb-regellijst h2 { margin: 3px 0 0; }
+  #scherm-huis #huis-regels .hb-regellijst > .hb-regel:has(.hb-start) { min-height: 48px; padding-block: 2px; }
+  #scherm-huis #huis-regels > [role=status] { margin: 2px 0; font-size: .8125rem; }
+}
+@media (max-width: 760px), (pointer: coarse) {
+  .g-app[data-scherm="huis"] .huis-veeg :is(.kop, header) { position: relative; touch-action: pan-x; }
+  /* De greep krijgt een eigen strook boven de knoppen, zodat hij nergens overheen valt. */
+  .g-app[data-scherm="huis"] .huis-veeg :is(.kop, header) { padding-top: 14px; }
+  .g-app[data-scherm="huis"] .huis-veeg :is(.kop, header)::after { content: ''; position: absolute; top: 2px; left: 50%; translate: -50%; width: 38px; height: 4px; background: currentColor; opacity: .35; border-radius: 6px; pointer-events: none; }
+}
+@media (max-height: 500px) and (min-width: 700px) {
+  .g-app[data-scherm="huis"] #tegel-venster:has(.lamp-schuiven) { width: min(940px, 100vw); max-width: 100vw; }
+  .g-app[data-scherm="huis"] #tegel-inhoud:has(.lamp-schuiven) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 24px; grid-auto-flow: dense; align-content: start; }
+  #tegel-inhoud:has(.lamp-schuiven) :is(.huis-bediening, .lamp-schuiven) { display: contents; }
+  #tegel-inhoud:has(.lamp-schuiven) :is(.g-details-kop, .huis-bediening > button, .helderheid, .huis-snel) { grid-column: 1; }
+  #tegel-inhoud:has(.lamp-schuiven) > :not(.huis-bediening, .g-details-kop), #tegel-inhoud .kleurtemp { grid-column: 2; }
+}
+
+.hb-filternaam { display: none; }
+@media (max-width: 600px) {
+  .hb-filternaam:not(:empty) { display: block; flex: 0 0 100%; text-align: right; font-size: .875rem; }
+}
+[data-thema="licht"] .g-app[data-scherm="huis"] .hb-tv .hb-media strong { color: var(--tv-tekst); }
+[data-thema="licht"] .g-app[data-scherm="huis"] .hb-tv .tv-volume { background: #e8eff7; }
+[data-thema="licht"] .g-app[data-scherm="huis"] .hb-tv .tv-volume input { accent-color: #235e97; }
+
+.g-app[data-scherm="huis"] dialog:not(:has(.huis-stand)):has([data-laag]:not(:empty)) { translate: 0 var(--melding-y, 0); }
+
+@media (max-width: 600px) and (max-height: 700px) {
+  #scherm-huis .g-titel { font-size: 1.5rem; }
+  #scherm-huis .g-scherm-kop { gap: 4px; }
+  #scherm-huis #huis-regels .hb-balk { margin-bottom: 2px; }
+}
+
+/* Op lage schermen schuift de actierij mee met het formulier. */
+@media (max-height: 500px) and (min-width: 700px) {
+  .g-app[data-scherm="huis"] dialog.g-led > .gl-in { gap: 2px; padding-block: 4px; }
+  .g-app[data-scherm="huis"] dialog.g-led > .gl-in > .kop { padding-block: 8px 0; }
+  .g-app[data-scherm="huis"] dialog.g-led .g-led-vorm { row-gap: 2px; }
+  .g-app[data-scherm="huis"] dialog.g-led .g-led-vorm > .g-knoppen { position: static; }
+  .g-app[data-scherm="huis"] dialog.g-led .g-led-vorm .g-led-kleuren { gap: 6px; }
+}
+
+/* Regels: de statusregel is alleen voor de schermlezer; tijdens een storing staat de laatst bekende lijst gedimd en is hij niet te bedienen. */
+.hb .hb-stil { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#scherm-huis #huis-regels.hb-alleen-lezen :is(.hb-regellijst, .hb-acties) { opacity: .55; filter: saturate(.6); }
+/* Ruimte onder het zoekveld, ook als er niets gevonden is. */
+#scherm-huis #huis-regels .hb-zoek + .hb-regellijst { margin-top: 14px; }
+#scherm-huis #huis-regels .hb-zoek { padding-top: 8px; }
+/* Eén stijl voor de zoekvelden in Huis: Apparaten krijgt hetzelfde vlak als Regels. */
+#scherm-huis :is(#apparaten-zoek, .huis-soort, .huis-kamer) { background-color: var(--g-mat); }
+:root[data-thema="licht"] #scherm-huis :is(#apparaten-zoek, .huis-soort, .huis-kamer) { background-color: rgba(253, 254, 255, 0.72); }
+/* Regel verwijderen staat als prullenbak in de kop van de editor. */
+.g-app .hb-verwijder { flex: none; width: 44px; height: 44px; padding: 0; border-radius: 50%; opacity: 1; color: #ff9b91; }
+[data-thema="licht"] .g-app .hb-verwijder { color: #b3261e; }
+.g-app .hb-verwijder[hidden] { display: none; }
+:is(#pagina-apparaten .apparaat .icoon-knop, .hb-verwijder) svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Eenmalige tip bij de dimbare lampen; met een muis is de uitleg anders dan met een vinger. */
+#scherm-huis .huis-dimtip { display: none; }
+#huis-ruimtes:has(#ruimtes .huis-laden) .huis-dimtip:not([hidden]),
+#huis-ruimtes:has(.g-tegel[aria-describedby="dim-uitleg"]) .huis-dimtip:not([hidden]),
+#pagina-apparaten:has(.huis-inhoud:not([hidden]) .g-tegel[aria-describedby="dim-uitleg"]) .huis-dimtip:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  margin-top: 0;
+  padding-inline-start: 2px;
+  color: var(--g-tekst-2);
+  font-size: .8125rem;
+  text-wrap: balance;
+}
+.huis-dimtip-muis { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .huis-dimtip-tik { display: none; }
+  .huis-dimtip-muis { display: inline; }
+}
+.huis-dimtip button {
+  flex: 0 0 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 1.25rem;
+  cursor: pointer;
+}
+.huis-led-schakelaar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 59px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+}
+.huis-led-schakelaar:disabled { cursor: default; }
+.g-app[data-scherm="huis"] .g-led-loop small:not([hidden]) { display: block; }
+#huis-regels .hb-regel-uit {
+  display: inline;
+  margin-inline-start: .5em;
+  padding: 1px 8px;
+  white-space: nowrap;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  color: var(--g-tekst-2);
+  font-size: .75rem;
+  line-height: 1.5;
+}
+/* Het label heeft in beide standen dezelfde plaats. */
+#huis-regels .hb-regel-uit.hb-aan { visibility: hidden; }
+#scherm-huis #huis-regels .hb-regel strong {
+  hyphens: auto;
+  word-break: normal;
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+#scherm-huis #huis-regels .hb-regel strong:has(+ .hb-regel-uit) { display: inline; }
+#scherm-huis #huis-regels .hb-regel strong:has(+ .hb-regel-uit:not(.hb-aan)) { color: var(--g-tekst-2); }
+#huis-regels .hb-regel:has(.hb-regel-uit) .hb-sub { display: block; }
+@media (max-width: 360px) {
+  #huis-regels .hb-regel-uit { grid-area: 2 / 3; justify-self: center; margin: 0; }
+  #scherm-huis #huis-regels .hb-regel:has(.schakelaar) .hb-uitleg { grid-area: 2 / 1 / 3 / 3; }
+}
+#scherm-huis .pagina-kop :is(#apparaten-zoek, .huis-soort, .huis-kamer) { border-color: var(--hu-veld-rand); }
+@media (max-width: 600px) {
+  #scherm-huis .g-scenes .g-scene-lange-naam { grid-column: 1 / -1; }
+  #scherm-huis .g-scenes .g-scene-lange-naam .g-tegel {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 8px;
+    padding-inline: 8px;
+    text-align: left;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  #scherm-huis:has(#pagina-apparaten:not([hidden])) > .g-scherm-kop { position: static; }
+  #scherm-huis .g-apparaten .pagina-kop { position: static; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  #pagina-apparaten #apparaten-filters { grid-column: 1 / -1; }
+
+  .g-app[data-scherm="huis"] .hb-breed .hb-nodig { margin: 0; padding: 0; gap: 6px; }
+  .g-app[data-scherm="huis"] .hb-breed .hb-nodig button { padding-inline: 10px; }
+}
+
+#scherm-huis .g-scenes .g-scene-lange-naam .g-tegel-icoon { flex-shrink: 0; }
+
+
+/* Het statusvak onder de titel wisselt tussen de stand en het resultaat van een opdracht. */
+.g-app[data-scherm="huis"] .huis-stand {
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: max(48px, 2.9rem);
+  min-width: 0;
+  color: var(--g-tekst-2);
+}
+.huis-stand > :first-child { margin: 0; overflow-wrap: anywhere; max-height: 100%; overflow: auto; }
+.huis-stand:has([data-meldplek]:not(:empty)) > :first-child { display: none; }
+.g-app[data-scherm="huis"] .huis-stand .tv-label { font-size: .9375rem; color: var(--tv-zacht); }
+.g-app[data-scherm="huis"] .huis-stand .g-details-icoon { width: 44px; height: 44px; }
+.g-app[data-scherm="huis"] dialog .huis-stand [data-laag]:not(:empty, [data-blijft]) {
+  height: 100%;
+  flex-wrap: nowrap;
+  padding: 1px 5px 1px 10px;
+  font-size: .875rem;
+  gap: 6px;
+}
+.g-app[data-scherm="huis"] dialog .huis-stand [data-laag]:not(:empty) button { flex: none; margin: 0; padding: 0 10px; white-space: nowrap; }
+.g-app[data-scherm="huis"] dialog .huis-stand [data-laag] .g-venster-fout,
+.g-app[data-scherm="huis"] #toasts .toast.fout > .gl-in { flex-wrap: nowrap; align-items: center; gap: 4px; }
+.g-app[data-scherm="huis"] dialog .huis-stand .g-venster-fout::before { display: none; }
+.g-app[data-scherm="huis"] .g-venster-fout > span:first-child,
+.g-app[data-scherm="huis"] .huis-stand [data-laag] > span { flex: 1; min-width: 0; max-height: 100%; overflow: auto; }
+.g-app[data-scherm="huis"] .fout-acties { flex: none; align-items: center; margin-left: auto; gap: 2px; }
+.g-app[data-scherm="huis"] :is([data-laag], #toasts) .fout-acties button[aria-label="Sluiten"] {
+  width: 44px; height: 44px; padding: 0; background: transparent; color: inherit; font-size: 1.35rem;
+}
+.g-app[data-scherm="huis"] .fout-acties button:hover { filter: brightness(.92); }
+.g-app[data-scherm="huis"] dialog.tv-scherm .tv-volume { padding: 0 10px 10px; }
+.g-app[data-scherm="huis"] dialog.tv-scherm .tv-volume-titel { padding: 9px 5px 4px; }
+.g-app[data-scherm="huis"] #tegel-venster .g-naam-rij .knop:disabled {
+  color: var(--g-tekst-2); background: transparent; border: 1px solid var(--g-mat-rand); opacity: .8; cursor: default;
+}
+.g-app[data-scherm="huis"] #tegel-naam { background: var(--g-mat); color: var(--g-tekst); }
+[data-thema="licht"] .g-app[data-scherm="huis"] #tegel-naam { background: white; border-color: #9da9b6; }
+.g-app[data-scherm="huis"] .g-led .kop [data-focus="led-stroom"] { margin-left: auto; }
+.g-app[data-scherm="huis"] .g-led .kop { gap: 8px; }
+.g-app[data-scherm="huis"] .g-led .huis-stand .g-led-staat { margin: 0; }
+#led-tekst-fout:empty { display: none; }
+#led-tekst-fout { color: #ffb6ad; font-size: .875rem; }
+[data-thema="licht"] #led-tekst-fout { color: #a1251d; }
+#led-tekst[aria-invalid] { border-color: var(--g-fout); }
+#scherm-huis #apparaten-filters [hidden] { display: none; }
+.g-app[data-scherm="huis"] .tv-snelkoppelingen summary { list-style: none; }
+.g-app[data-scherm="huis"] .tv-snelkoppelingen summary::-webkit-details-marker { display: none; }
+.g-app[data-scherm="huis"] .tv-snelkoppelingen summary::before {
+  content: ""; display: inline-block; vertical-align: middle; margin-right: 5px; width: 16px; height: 16px;
+  background: currentColor;
+  mask: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='m4 16 11-11 4 4L8 20H4zM13 7l4 4'/%3E%3C/svg%3E");
+}
+@media (min-width: 1024px), (min-width: 760px) and (max-height: 500px) {
+  #scherm-huis #huis-regels:not([hidden]) { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 24px; align-items: center; }
+  #scherm-huis #huis-regels > :is(.hb-regellijst, .huis-storing, .hb-sub) { grid-column: 1 / -1; }
+  #scherm-huis #huis-regels .hb-balk { margin: 0; }
+  #scherm-huis #huis-regels .hb-zoek { padding: 0; }
+  #scherm-huis #huis-regels .hb-zoek input { min-width: 0; }
+  #scherm-huis #huis-regels .hb-zoek select { flex-basis: 200px; }
+}
+@media (max-width: 600px) and (max-height: 740px) {
+  .g-app[data-scherm="huis"] dialog.tv-scherm > .hb-body { gap: 6px; padding-block: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-bottom)); }
+  .g-app[data-scherm="huis"] dialog.tv-scherm .hb-body .hb-media:has(> .tv-hoes) { flex-flow: row wrap; text-align: left; margin: 0; }
+  .g-app[data-scherm="huis"] dialog.tv-scherm .hb-body .hb-media.hb-media:has(> .tv-hoes) > :nth-child(2) { flex: 1; }
+  .g-app[data-scherm="huis"] dialog.tv-scherm .hb-body .hb-media.hb-media:has(> .tv-hoes) > .hb-transport { flex: 1 0 100%; justify-content: center; }
+  .g-app[data-scherm="huis"] dialog.tv-scherm .hb-media > .tv-hoes { width: 68px; border-radius: 14px; }
+  .g-app[data-scherm="huis"] #tegel-venster .huis-schakelrij { min-height: 48px; margin-top: 2px; }
+  .g-app[data-scherm="huis"] #tegel-venster .huis-bediening .lamp-schuiven { margin-top: 8px; gap: 6px; }
+  .g-app[data-scherm="huis"] #tegel-venster .huis-snel { margin-bottom: 0; }
+}
+@media (max-height: 500px) and (min-width: 600px) {
+  #scherm-huis :is(#huis-ruimtes, #pagina-apparaten) .huis-dimtip:not([hidden]) { display: none; }
+  .g-app[data-scherm="huis"] .g-kop { position: relative; padding-block: 4px; }
+  #scherm-huis .g-apparaten .pagina-kop { display: grid; grid-template-columns: minmax(0, 1fr) 160px 172px; margin-bottom: 10px; gap: 8px; }
+  #scherm-huis #apparaten-filters { display: none; }
+  #scherm-huis .pagina-kop :is(.huis-soort, .huis-kamer) { display: block; grid-column: auto; width: 100%; min-height: 44px; padding-inline: 14px; border-radius: 999px; }
+  #scherm-huis #apparaten-zoek { grid-column: auto; }
+  #scherm-huis .g-scherm-kop { margin-bottom: 4px; }
+  #scherm-huis #apparaten-lijst .g-tegels { grid-auto-rows: minmax(104px, auto); }
+  #scherm-huis .g-apparaten .g-tegels .g-tegel { min-height: 104px; padding-block: 8px; gap: 4px; }
+  #scherm-huis .g-apparaten .ruimte-kaart .paneel { padding-block: 8px; }
+  #scherm-huis #huis-ruimtes { row-gap: 4px; }
+  #scherm-huis #ruimtes .g-tegels .g-tegel { min-height: 100px; padding-block: 8px; gap: 4px; }
+  .g-app[data-scherm="huis"] dialog.hb.hb-tv.tv-scherm { width: min(840px, 100vw); max-height: 100dvh; }
+  .g-app[data-scherm="huis"] dialog.hb.hb-tv.tv-scherm > .hb-body { max-height: 100dvh; }
+  .g-app[data-scherm="huis"] dialog.tv-scherm > .hb-body,
+  .g-app[data-scherm="huis"] :is(dialog#tegel-venster, dialog.g-led) > .gl-in {
+    max-height: calc(100dvh - 4px); padding-block: max(6px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-bottom)); gap: 4px;
+  }
+  .g-app[data-scherm="huis"] :is(dialog#tegel-venster, dialog.g-led):has(.huis-stand) { max-height: 100dvh; }
+  .g-app[data-scherm="huis"] dialog.tv-scherm .tv-volume { align-self: center; padding-block: 8px; }
+  .g-app[data-scherm="huis"] dialog.tv-scherm .tv-inhoud:has(> .hb-snel) { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-content: start; }
+  .g-app[data-scherm="huis"] #tegel-venster .huis-schakelrij { min-height: 46px; margin: 0; padding-block: 5px; }
+  .g-app[data-scherm="huis"] #tegel-venster .g-naam-rij { margin: 0; }
+  .g-app[data-scherm="huis"] #tegel-venster .g-naam-rij + p { margin: 0; line-height: 1.25; font-size: .8125rem; }
+  .g-app[data-scherm="huis"] #tegel-inhoud:has(.lamp-schuiven) { align-items: start; }
+  .g-app[data-scherm="huis"] #tegel-venster .g-naam-rij { row-gap: 4px; }
+  .g-app[data-scherm="huis"] #tegel-inhoud .huis-snel { margin: 0; align-self: start; }
+  .g-app[data-scherm="huis"] dialog.g-led .g-led-inhoud:has(> .g-led-vorm) { gap: 4px 20px; }
+  .g-app[data-scherm="huis"] .g-led-vorm .g-led-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .g-app[data-scherm="huis"] dialog.g-led .g-led-vorm > .g-knoppen { padding: 0; margin: 0; }
+
+  .g-app[data-scherm="huis"] .hb-breed .hb-deel { padding-block: 6px; gap: 5px; }
+  .g-app[data-scherm="huis"] .hb-breed .hb-stap { padding: 6px 10px; }
+  .g-app[data-scherm="huis"] .hb-breed .hb-veld { gap: 3px; }
+  .g-app[data-scherm="huis"] .hb-breed .hb-velden { align-items: start; }
+}
+
+.g-app[data-scherm="huis"] dialog .huis-stand .fout-acties button { display: inline-flex; align-items: center; justify-content: center; }
+.g-app[data-scherm="huis"] dialog .huis-stand .g-venster-fout { height: 100%; min-width: 0; }
+.g-app[data-scherm="huis"] .huis-stand .g-venster-fout > span:first-child { line-height: 1.25; }
+.g-app[data-scherm="huis"] dialog .huis-stand [data-laag]:not(:empty) { overflow: visible; }
+.g-app[data-scherm="huis"] .huis-stand .tv-label::before {
+  content: ""; display: inline-block; vertical-align: middle; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; background: currentColor;
+}
+.g-app[data-scherm="huis"] .hb-body[data-staat="aan"] .huis-stand .tv-label::before { background: #248b45; }
+@media (min-width: 700px) and (max-height: 500px) {
+  .g-app[data-scherm="huis"] #tegel-venster .huis-bediening > .lamp-schuiven { display: contents; }
+  .g-app[data-scherm="huis"] dialog.tv-scherm .tv-volume output { position: static; clip-path: none; width: auto; height: auto; }
+}
+
+.g-app[data-scherm="huis"] .huis-stand .tv-veegtekst { text-align: left; color: var(--g-tekst-2); font-size: .875rem; }
+.g-app[data-scherm="huis"] dialog .huis-stand [data-laag]:not(:empty) { line-height: 1.25; }
+@media (max-height: 500px) and (min-width: 700px) {
+  .g-app[data-scherm="huis"] #tv-dialog { width: min(900px, 100vw); max-width: 100vw; }
+  .g-app[data-scherm="huis"] #tv-dialog > .gl-in:has(.tv-afstand) {
+    display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+    grid-template-rows: auto auto minmax(0, 1fr); gap: 6px 14px; padding-block: 8px; max-height: calc(100dvh - 4px);
+  }
+  .g-app[data-scherm="huis"] #tv-dialog :is(.tv-kop, #tv-bediening) { grid-column: 1 / -1; }
+  .g-app[data-scherm="huis"] #tv-dialog .tv-afstand { grid-template-columns: 220px minmax(0, 1fr); gap: 8px 18px; align-items: start; }
+  .g-app[data-scherm="huis"] #tv-dialog .tv-pad { grid-area: 1 / 1 / 4; }
+  .g-app[data-scherm="huis"] #tv-dialog .tv-afstand > :not(.tv-pad) { grid-column: 2; }
+  .g-app[data-scherm="huis"] dialog.g-led:has(.g-led-score, .g-led-live) { width: min(880px, 100vw); max-width: 100vw; }
+  .g-app[data-scherm="huis"] dialog.g-led .g-led-inhoud:has(.g-led-score, .g-led-live) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 8px 18px;
+  }
+  .g-app[data-scherm="huis"] dialog.g-led .g-led-inhoud > :is(.g-led-score, .g-led-live) { grid-area: 1 / 2 / 3; align-self: start; }
+  .g-app[data-scherm="huis"] dialog.g-led .g-led-inhoud:not(:has(.g-led-vorm)) > :is(.g-led-tabs, .g-led-voorbeeld) { grid-column: 1; align-self: start; }
+  .g-app[data-scherm="huis"] dialog.g-led .g-led-inhoud:not(:has(.g-led-vorm)) .g-led-tabs { grid-row: 1; }
+  .g-app[data-scherm="huis"] dialog.g-led .g-led-inhoud:not(:has(.g-led-vorm)) .g-led-voorbeeld { grid-row: 2; height: 84px; }
+}
+@media (max-height: 500px) and (pointer: coarse) {
+  .g-app[data-scherm="huis"] dialog.hb.hb-tv.tv-scherm { width: 100vw; }
+}
+
+@media (max-width: 500px) {
+  .huis-stand .fout-naam { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+
+/* Ronde 17 ----------------------------------------------------------------------------------------------- */
+
+/* Apparaten zonder stand: alleen de storing, geen zoekveld of filters waar niets achter zit. */
+#scherm-huis .g-apparaten .pagina-kop.huis-geen-stand { display: none; }
+#scherm-huis .huis-leeg p { max-width: 100%; margin: 0; overflow-wrap: anywhere; }
+/* De snelheid van het ledpaneel doet niets zolang de tekst niet loopt. */
+.g-app .g-led-tempo.schuif:has(input:disabled) { opacity: .45; }
+
+/* Op een staande telefoon is het lampvenster een paneel van onderen dat zo hoog is als zijn inhoud.
+   De pagina erachter blijft zichtbaar; op een heel laag scherm mag het tot 24 px onder de bovenrand. */
+@media (max-width: 600px) and (min-height: 501px) {
+  .g-app[data-scherm="huis"] dialog#tegel-venster.gl {
+    inset: auto 0 0 0;
+    height: fit-content;
+    max-height: min(calc(100dvh - 24px), max(90dvh, 616px));
+    translate: none;
+    border-top: 1px solid var(--g-mat-rand);
+    border-radius: 26px 26px 0 0;
+    box-shadow: 0 -18px 50px rgb(0 0 0 / .35);
+  }
+  .g-app[data-scherm="huis"] #tegel-venster > .gl-in { height: auto; min-height: 0; max-height: min(calc(100dvh - 25px), max(calc(90dvh - 1px), 615px)); }
+  .g-app[data-scherm="huis"] #tegel-inhoud { flex: 0 1 auto; }
+}
+
+/* Een aanstaande tv of speaker heeft een eigen, rustige blauwe tint: anders dan een lamp die aan is (warm) of uit staat. */
+#scherm-huis [data-soort="tv"][data-aan="true"] .g-tegel { background: #cfe6ff; border-color: #e6f2ff; }
+#scherm-huis [data-soort="tv"][data-aan="true"] :is(.g-tegel-staat, .huis-details) { color: #3d4f66; }
+[data-thema="licht"] #scherm-huis [data-soort="tv"][data-aan="true"] .g-tegel { background: #d5e9ff; border-color: #9fcaf8; }
+
+/* Tablet en pc: een ruimte is zo breed als zijn tegels, zodat een kaart met één apparaat niet half leeg staat. */
+@media (min-width: 761px) {
+  #scherm-huis #ruimtes { --hu-kolommen: 3; }
+  #scherm-huis #ruimtes > .g-ruimte { grid-column: span 2; min-width: 0; }
+  #scherm-huis #ruimtes > .g-ruimte[data-breedte="1"] { grid-column: span 1; }
+  #scherm-huis #ruimtes > .g-ruimte[data-breedte="3"] { grid-column: span 3; }
+  #scherm-huis #ruimtes > .g-ruimte[data-breedte="1"] .g-tegels { grid-template-columns: minmax(0, 1fr); }
+  #scherm-huis #ruimtes > .g-ruimte[data-breedte="3"] .g-tegels { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #scherm-huis #ruimtes > .g-ruimte .g-sectie-kop { flex-wrap: wrap; row-gap: 4px; }
+  /* Eén tegel zegt zelf of hij aan staat. Een telling in zo'n smalle kop brak naar een tweede regel en verschoof de pagina. */
+  #scherm-huis #ruimtes > .g-ruimte[data-breedte="1"] .g-sectie-kop .g-klein { display: none; }
+}
+@media (min-width: 1600px) { #scherm-huis #ruimtes { --hu-kolommen: 4; } }
+@media (min-width: 2300px) { #scherm-huis #ruimtes { --hu-kolommen: 7; } }
+/* Laag en breed (laptop): compactere kaarten, zodat "Zonder ruimte" nog boven de vouw staat. */
+@media (min-width: 1024px) and (min-height: 501px) and (max-height: 700px) {
+  #scherm-huis #ruimtes { column-gap: 16px; }
+  #scherm-huis #ruimtes > .g-ruimte { padding: 12px; }
+  #scherm-huis #ruimtes > .g-ruimte .g-sectie-kop { margin-bottom: 8px; }
+  #scherm-huis #ruimtes .g-tegels { grid-auto-rows: minmax(108px, auto); }
+}
+
+/* Lichte tegels schuiven onder de kop en de tabbalk door: op Huis dekken die genoeg om leesbaar te blijven.
+   De tint van de kop is de kleur die de lucht (--g-lucht) bovenin al heeft, dus bovenaan de pagina zie je niets. */
+.g-app[data-scherm="huis"] .g-tabs { background: color-mix(in srgb, var(--g-mat-vast) 88%, transparent); }
+.g-app[data-scherm="huis"] .g-kop::before { background: color-mix(in srgb, color-mix(in srgb, #060912 34%, #0b1120) 82%, transparent); }
+[data-thema="licht"] .g-app[data-scherm="huis"] .g-kop::before { background: color-mix(in srgb, color-mix(in srgb, #fff 58%, #6d8db3) 82%, transparent); }
+
+@media (max-width: 350px) {
+  .g-app[data-scherm="huis"] #tv-dialog .tv-toets[data-toets="POWER"] { white-space: nowrap; gap: 5px; padding-inline: 4px; }
+}
+/* Vier apps naast elkaar in de afstandsbediening, ook op 320 px: een naam breekt niet midden in het woord. */
+.g-app[data-scherm="huis"] #tv-dialog .tv-snelkoppelingen .tv-app { font-size: .75rem; letter-spacing: -.02em; }
+
+/* Ronde 18 ----------------------------------------------------------------------------------------------- */
+
+/* Een bewaard ledbericht: hooguit twee regels, ook een woord zonder spaties. Met de opties open staat alles er. */
+.g-app[data-scherm="huis"] .g-led-bericht > .led-stuur { max-width: 100%; }
+.g-app[data-scherm="huis"] .g-led-bericht-tekst {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+  position: relative;
+  padding-left: 22px;
+  text-align: left;
+}
+/* De kleurstip staat naast de tekst: in de tekst zou een woord zonder spaties hem op een eigen regel achterlaten. */
+.g-app[data-scherm="huis"] .g-led-bericht-tekst::before { position: absolute; left: 1px; top: calc(.65em - 6px); }
+.g-app[data-scherm="huis"] .g-led-bericht > .led-stuur { border-radius: 22px; padding-block: 8px; }
+/* Twintig berichten rechts maken de linkerkolom hoog; het tekstveld hoort dan niet mee te rekken. */
+.g-app[data-scherm="huis"] dialog.g-led .g-led-vorm { align-content: start; }
+.g-app[data-scherm="huis"] .g-led-bericht:has(> [aria-expanded="true"]) .g-led-bericht-tekst { -webkit-line-clamp: none; }
+
+/* Hoe een foutmelding op de telefoon is opgebouwd, staat in huis-systeem.css. */
+.g-app[data-scherm="huis"] .fout-acties button { line-height: 1.15; text-align: center; }
+.g-app[data-scherm="huis"] dialog .g-venster-fout .fout-acties { gap: 6px; }
+
+/* Tablet en pc: ook op Apparaten en bij "Zonder ruimte" is een kaart zo breed als zijn tegels, in dezelfde kolommen als Ruimtes. */
+@media (min-width: 761px) {
+  #scherm-huis #apparaten-lijst { --hu-kolommen: 3; }
+  #scherm-huis #apparaten-lijst > .ruimte-kaart { grid-column: span 2; }
+  #scherm-huis #apparaten-lijst > .ruimte-kaart[data-breedte="1"] { grid-column: span 1; }
+  #scherm-huis #apparaten-lijst > .ruimte-kaart[data-breedte="3"] { grid-column: span 3; }
+  #scherm-huis #apparaten-lijst > .ruimte-kaart[data-breedte="1"] .g-tegels { grid-template-columns: minmax(0, 1fr); }
+  #scherm-huis #apparaten-lijst > .ruimte-kaart[data-breedte="3"] .g-tegels { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 1600px) { #scherm-huis #apparaten-lijst { --hu-kolommen: 6; } }
+@media (min-width: 2300px) { #scherm-huis #apparaten-lijst { --hu-kolommen: 8; } }
+@media (min-width: 761px) {
+  #scherm-huis #ruimtes > .g-overig[data-breedte="1"] { grid-column: span 1; }
+  #scherm-huis #ruimtes > .g-overig[data-breedte="2"] { grid-column: span 2; }
+  #scherm-huis #ruimtes > .g-overig[data-breedte="3"] { grid-column: span 3; }
+  #scherm-huis #ruimtes > .g-overig[data-breedte="1"] .g-tegels { grid-template-columns: minmax(0, 1fr); }
+  #scherm-huis #ruimtes > .g-overig[data-breedte="2"] .g-tegels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #scherm-huis #ruimtes > .g-overig[data-breedte="3"] .g-tegels { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* Regeleditor. De twee kolommen volgen de volgorde van de velden en delen één scrollvlak. */
+.hb.hb-breed .hb-kopgroep h2:focus-visible { outline: 2px solid var(--g-focus); outline-offset: 3px; border-radius: 6px; }
+.g-app[data-scherm="huis"] .hb.hb-breed footer button.hb-primair { padding-inline: 22px; }
+.hb-breed .hb-controle { background: var(--hb-vlak); border: 1px solid var(--hb-lijn); border-radius: 20px; padding: 18px; overflow-wrap: anywhere; }
+.hb-breed .hb-controle > h3:first-child { font-size: 1.25rem; }
+.hb-breed .hb-controle > h3:not(:first-child) { border-top: 1px solid var(--hb-lijn); padding-top: 12px; font-size: .9375rem; color: var(--g-tekst-2); }
+.hb-breed .hb-controle .hb-samenvatting { background: transparent; padding: 0; }
+.hb-breed .hb-stapteller { white-space: nowrap; }
+.hb-breed .hb-kopgroep h2 { overflow-wrap: anywhere; }
+.hb-breed footer button[aria-busy="true"] { opacity: .7; cursor: progress; }
+@media (min-width: 760px) {
+  .hb.hb-venster.hb-breed:has(.hb-automatisering) { width: min(990px, 96vw); }
+  .hb-breed .hb-automatisering { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+  .hb-breed .hb-automatisering > .hb-delen { gap: 0; }
+  .hb-breed .hb-kopgroep { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+  .hb-breed .hb-nodig { margin-left: auto; }
+  .hb-breed .hb-stap .hb-velden { align-items: start; }
+  .hb-breed .hb-stap .hb-velden > * { min-width: 0; }
+  .hb-breed .hb-stap .hb-velden select { width: 100%; text-overflow: ellipsis; }
+  .hb-breed .hb-stap .hb-velden .hb-week { display: flex; flex-wrap: wrap; }
+  .hb-breed .hb-automatisering .hb-deel { padding-block: 10px; }
+}
+@media (min-width: 760px) and (max-height: 800px) {
+  .g-app[data-scherm="huis"] dialog.hb.hb-venster.hb-breed[open] {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto;
+    max-height: calc(100dvh - 16px); padding: 8px 18px; gap: 6px 12px;
+  }
+  .hb-breed > :is(header, .hb-inhoud) { grid-column: 1 / -1; }
+  .hb-breed > footer { grid-area: 3 / 2; }
+  .hb-breed > .hb-melding:not(:empty) { grid-area: 3 / 1; align-self: center; }
+  .hb-breed .hb-kopgroep h2 { font-size: 1.125rem; }
+  .hb-breed .hb-nodig button { padding-inline: 10px; }
+  .hb-breed .hb-automatisering .hb-deel { gap: 6px; padding-block: 6px; }
+}
+@media (max-width: 600px) {
+  .hb.hb-breed[open] { gap: 8px; }
+  .hb.hb-breed .hb-nodig { gap: 5px; }
+  .hb.hb-breed .hb-nodig button { padding-inline: 10px; }
+  .hb.hb-breed .hb-kopgroep h2 { font-size: 1.125rem; }
+  .hb.hb-breed .hb-controle { padding: 14px; }
+}
+
+/* Het statusvak blijft op dezelfde hoogte, ook als het resultaat van verzenden verschijnt. */
+.g-app[data-scherm="huis"] .g-led .huis-stand [data-meldplek]:not(:empty) { margin: 0; }
+@media (min-width: 900px), (min-width: 700px) and (max-height: 500px) {
+  .g-app[data-scherm="huis"] dialog.g-led .g-led-berichten { padding-top: 8px; }
+}
+

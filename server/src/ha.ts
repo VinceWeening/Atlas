@@ -341,6 +341,16 @@ export class HomeAssistant {
     return await r.json() as Record<string,unknown>;
   }
 
+  /**
+   * Verwijdert precies één automatisering of scène uit automations.yaml of scenes.yaml. Home Assistant zoekt daarbij
+   * op de unieke sleutel (het id-veld), haalt alleen dat ene item weg, laadt opnieuw en ruimt de entiteit op. Een
+   * regel uit eigen YAML of een pakket staat niet in dat bestand: dan geeft Home Assistant 404 en blijft alles staan.
+   */
+  async verwijderConfig(soort:'scene'|'automation', sleutel:string) {
+    if(!/^[a-zA-Z0-9_-]{1,128}$/.test(sleutel)) throw new Error('Ongeldige sleutel');
+    await this.vraag('/api/config/'+soort+'/config/'+sleutel,{method:'DELETE',redirect:'error'});
+  }
+
   async regelAan(id:string,aan:boolean) {
     if(!/^automation\.[a-z0-9_]+$/.test(id))throw new Error('Ongeldige automatisering');
     await this.vraag('/api/services/automation/'+(aan?'turn_on':'turn_off'),{
