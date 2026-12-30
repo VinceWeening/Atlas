@@ -6,14 +6,18 @@ import type { Duplex } from 'node:stream';
 import type { ReadableStream } from 'node:stream/web';
 import type { FastifyInstance } from 'fastify';
 
-/** De naam in Frigate die bij een camera uit Home Assistant hoort: camera.voordeur of camera.voordeur_fluent → voordeur. */
+/** De naam in Frigate die bij een camera uit Home Assistant hoort: camera.voordeur_fluent → voordeur, camera.cam_1_mainstream → camera_1. */
 export function frigateNaam(entiteit: string, namen: string[]): string | null {
-  const slug = entiteit.replace(/^camera\./, '');
   const gewoon = (n: string) => n.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+  // "cam" en "camera" betekenen hetzelfde; de Reolink-koppeling en Frigate kiezen elk hun eigen.
+  const voluit = (n: string) => n.replace(/^cam(?=_|\d)/, 'camera');
+  const slug = entiteit.replace(/^camera\./, '');
+  // Alleen de achtervoegsels van een beeldkwaliteit; "tuin_achter" is een andere camera dan "tuin".
+  const kaal = slug.replace(/_(fluent|clear|sub|substream|main|mainstream|hd|sd)$/, '');
   return (
     namen.find((n) => gewoon(n) === slug) ??
-    // Alleen de achtervoegsels van een beeldkwaliteit; "tuin_achter" is een andere camera dan "tuin".
-    namen.find((n) => new RegExp(`^${gewoon(n)}_(fluent|clear|sub|main|hd|sd)$`).test(slug)) ??
+    namen.find((n) => gewoon(n) === kaal) ??
+    namen.find((n) => voluit(gewoon(n)) === voluit(kaal)) ??
     null
   );
 }
