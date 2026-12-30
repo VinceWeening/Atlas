@@ -1,5 +1,9 @@
+import { symbool } from './huis-ui';
+import { volgVenster } from './venstergeschiedenis';
 import { mediaBediening, mediaTekst, type Media } from './media';
-import { post } from './melding';
+import { APPS } from './tvtegel';
+import { meldFout, post, wisFout } from './melding';
+import { bewaakMelding, wijsOpMeer } from './vensterhulp';
 
 type Remote = { id: string; naam: string; bereikbaar: boolean };
 const TOETSEN = {
@@ -10,14 +14,13 @@ const TOETSEN = {
   DPAD_LEFT: ['Links', '←'],
   DPAD_RIGHT: ['Rechts', '→'],
   DPAD_CENTER: ['OK', 'OK'],
-  VOLUME_UP: ['Harder', 'Volume +'],
-  VOLUME_DOWN: ['Zachter', 'Volume −'],
-  VOLUME_MUTE: ['Geluid dempen of herstellen', 'Dempen'],
-  MEDIA_PLAY_PAUSE: ['Afspelen of pauzeren', 'Speel / pauze'],
-  POWER: ['Tv aan of uit', 'Aan / uit'],
+  VOLUME_UP: ['Volume +', 'Volume +'],
+  VOLUME_DOWN: ['Volume −', 'Volume −'],
+  VOLUME_MUTE: ['Dempen of geluid herstellen', 'Dempen'],
+  MEDIA_PLAY_PAUSE: ['Speel / pauze', 'Speel / pauze'],
+  POWER: ['Aan / uit', 'Aan / uit'],
 } as const;
 type Toets = keyof typeof TOETSEN;
-export const APPS = { jellyfin:'Jellyfin', vuur:'Vuur', haard:'Open Haard', youtube: 'YouTube', netflix: 'Netflix', prime: 'Prime Video', disney: 'Disney+' } as const;
 const PICTOGRAMMEN: Partial<Record<Toets, string>> = {
   HOME: '<path d="m3 10 9-7 9 7M5 9v11h14V9m-9 11v-6h4v6"/>',
   BACK: '<path d="m9 6-5 5 5 5M4 11h10a5 5 0 0 1 5 5v2"/>',
@@ -32,6 +35,17 @@ const PICTOGRAMMEN: Partial<Record<Toets, string>> = {
   MEDIA_PLAY_PAUSE: '<path d="m4 6 9 6-9 6zM16 6v12m4-12v12"/>',
 };
 type App = keyof typeof APPS;
+
+/** Het pictogram van een app: in het tv-venster en in de afstandsbediening hetzelfde. */
+export function appIcoon(app: App) {
+  const icoon = document.createElement('span');
+  icoon.className = 'tv-app-icoon';
+  icoon.setAttribute('aria-hidden', 'true');
+  if (app === 'vuur' || app === 'haard') icoon.append(symbool('vuur'));
+  else if (app === 'youtube' || app === 'jellyfin') icoon.append(symbool(app === 'youtube' ? 'speel' : 'film'));
+  else icoon.dataset.letter = app === 'netflix' ? 'N' : app === 'prime' ? 'prime' : 'D+';
+  return icoon;
+}
 type Opdracht = { toets: Toets } | { app: App };
 const PIJLEN: Record<string, Toets> = { ArrowUp: 'DPAD_UP', ArrowDown: 'DPAD_DOWN', ArrowLeft: 'DPAD_LEFT', ArrowRight: 'DPAD_RIGHT' };
 
@@ -46,6 +60,21 @@ export function maakTvBediening() {
   const keuze = document.querySelector<HTMLSelectElement>('#tv-keuze')!;
   const bediening = document.getElementById('tv-bediening')!;
   const status = document.getElementById('tv-status')!;
+  const stand = document.createElement('div');
+  stand.className = 'huis-stand';
+  status.dataset.meldplek = '';
+  bewaakMelding(venster, status, () => document.getElementById('tv-sluit'));
+  wijsOpMeer(bediening);
+  /** Uitleg die hoort bij deze tv blijft onderaan staan; een melding na een opdracht verdwijnt vanzelf. */
+  function legUit(tekst: string) {
+    status.dataset.blijft = '';
+    status.textContent = tekst;
+  }
+  function meld(tekst: string, fout = false) {
+    delete status.dataset.blijft;
+    status.dataset.fout = String(fout);
+    status.textContent = tekst;
+  }
   let remotes: Remote[] = [];
   let spelers: Media[] = [];
   let laatst = '';
@@ -63,14 +92,16 @@ export function maakTvBediening() {
       const opdracht = rij.shift()!;
       if (opdracht.sessie !== sessie) continue;
       const label = 'toets' in opdracht.actie ? TOETSEN[opdracht.actie.toets][0] : APPS[opdracht.actie.app];
-      status.textContent = `${label} verzenden…`;
+      wisFout('afstand:' + opdracht.id);
+      meld(`${label} verzenden…`);
       try {
         await post(`/api/tv-remotes/${encodeURIComponent(opdracht.id)}`, opdracht.actie);
-        if (opdracht.sessie === sessie) status.textContent = `${label} verzonden`;
+        if (opdracht.sessie === sessie) meld(`${label} verzonden`);
       } catch {
         if (opdracht.sessie === sessie) {
           rij = [];
-          status.textContent = 'De tv reageert niet. Probeer opnieuw.';
+          meldFout(`${keuze.selectedOptions[0]?.text || 'Tv'} reageert niet`, 'afstand:' + opdracht.id,
+            () => void verstuur(opdracht.id, opdracht.actie));
         }
       }
     }
@@ -120,14 +151,22 @@ export function maakTvBediening() {
     const bewerken = document.createElement('details');
     const open = document.createElement('summary');
     open.textContent = 'Aanpassen';
-    bewerken.append(open);
+    const opties = document.createElement('div');
+    opties.className = 'tv-opties';
+    bewerken.append(open, opties);
+    bewerken.addEventListener('toggle', () => {
+      if (bewerken.open) bewerken.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    });
     function tekenKnoppen() {
       knoppen.replaceChildren(...gekozen.map((app) => {
         const knop = document.createElement('button');
         knop.type = 'button';
-        knop.className = 'tv-toets';
+        knop.className = 'tv-toets tv-app';
         knop.dataset.app = app;
-        knop.textContent = APPS[app];
+        const naam = document.createElement('span');
+        naam.textContent = APPS[app];
+        knop.setAttribute('aria-label', APPS[app]);
+        knop.append(appIcoon(app), naam);
         knop.addEventListener('click', () => void verstuur(id, { app }));
         return knop;
       }));
@@ -140,11 +179,11 @@ export function maakTvBediening() {
       keuze.addEventListener('change', () => {
         gekozen = keuze.checked ? [...gekozen, app] : gekozen.filter((id) => id !== app);
         try { localStorage.setItem(sleutel, JSON.stringify(gekozen)); }
-        catch { status.textContent = 'Je browser kon de voorkeur niet opslaan.'; }
+        catch { meld('Je browser kon de voorkeur niet opslaan.', true); }
         tekenKnoppen();
       });
       regel.append(keuze, APPS[app]);
-      bewerken.append(regel);
+      opties.append(regel);
     }
     tekenKnoppen();
     vak.append(kop, bewerken, knoppen);
@@ -153,6 +192,10 @@ export function maakTvBediening() {
 
   function teken() {
     bediening.replaceChildren();
+    if (stand.isConnected) {
+      bediening.after(status);
+      stand.remove();
+    }
     const remote = remotes.find(({ id }) => id === keuze.value);
     if (remote?.bereikbaar) {
       const vak = document.createElement('div');
@@ -185,10 +228,14 @@ export function maakTvBediening() {
       uitleg.textContent='Veeg of tik om te navigeren';
       vak.append(
         groep(remote.id, 'tv-rij', 'Home en terug', ['BACK', 'HOME', 'POWER']),
-        pad,uitleg,
+        pad,
         groep(remote.id, 'tv-rij tv-media', 'Geluid en afspelen', ['VOLUME_DOWN', 'VOLUME_UP', 'VOLUME_MUTE', 'MEDIA_PLAY_PAUSE']),
         snelkoppelingen(remote.id),
       );
+      if (venster.closest('.g-app[data-scherm="huis"]')) {
+        stand.replaceChildren(uitleg, status);
+        bediening.before(stand);
+      } else pad.after(uitleg);
       bediening.append(vak);
       return;
     }
@@ -206,24 +253,30 @@ export function maakTvBediening() {
           spelers = nieuw;
           teken();
         } catch {
-          if (nu === sessie) status.textContent = 'Tv-status kon niet worden vernieuwd.';
+          if (nu === sessie) legUit('Tv-status kon niet worden vernieuwd.');
         }
       });
       bediening.append(tekst);
       if (knoppen) bediening.append(knoppen);
-      status.textContent = 'Mediabediening. Voor pijlen en Home is een Android TV-koppeling nodig.';
+      legUit('Mediabediening. Voor pijlen en Home is een Android TV-koppeling nodig.');
     } else if (keuze.value) {
-      status.textContent = 'Deze tv is niet bereikbaar.';
+      legUit('Deze tv is niet bereikbaar.');
     }
   }
 
   async function openTv(voorkeur?:string) {
     const nu = ++sessie;
+    if (stand.isConnected) {
+      bediening.after(status);
+      stand.remove();
+    }
     bediening.replaceChildren();
     keuze.replaceChildren();
     keuze.disabled = true;
-    status.textContent = 'Tv’s ophalen…';
+    status.dataset.fout = 'false';
+    legUit('Tv’s ophalen…');
     venster.showModal();
+    volgVenster(venster);
     const [afstand, media] = await Promise.allSettled([lijst<Remote>('/api/tv-remotes'), lijst<Media>('/api/media')]);
     if (nu !== sessie || !venster.open) return;
     remotes = afstand.status === 'fulfilled' ? afstand.value : [];
@@ -235,34 +288,33 @@ export function maakTvBediening() {
         .map((speler) => ({ ...speler, label: `${speler.naam} · media` })),
     ];
     if (!zichtbaar.length) {
-      status.textContent = afstand.status === 'rejected' ? 'Tv’s konden niet worden opgehaald.' : 'Geen tv’s gevonden in Home Assistant.';
+      legUit(afstand.status === 'rejected' ? 'Tv’s konden niet worden opgehaald.' : 'Geen tv’s gevonden.');
       return;
     }
     for (const tv of zichtbaar) keuze.add(new Option(tv.bereikbaar ? tv.label : `${tv.label} · offline`, tv.id));
     if(voorkeur && !zichtbaar.some(tv=>tv.id===voorkeur)){
-      status.textContent='Deze tv is niet meer beschikbaar.';
+      legUit('Deze tv is niet meer beschikbaar.');
       return;
     }
     keuze.value = voorkeur ?? (zichtbaar.some(({ id }) => id === laatst) ? laatst : (zichtbaar.find((tv) => tv.bereikbaar) ?? zichtbaar[0]).id);
     keuze.disabled = false;
-    status.textContent = '';
+    meld('');
     teken();
     if (matchMedia('(pointer: fine)').matches && document.activeElement?.id === 'tv-sluit') {
       bediening.querySelector<HTMLButtonElement>('[data-toets="DPAD_CENTER"]')?.focus();
     }
   }
-  document.getElementById('tv-open')!.addEventListener('click',()=>void openTv());
   keuze.addEventListener('change', () => {
     sessie++;
     rij = [];
     laatst = keuze.value;
     try { localStorage.setItem('atlas-tv-keuze', laatst); } catch { /* Optioneel. */ }
-    status.textContent = '';
+    meld('');
     teken();
   });
   venster.addEventListener('keydown', (event) => {
     const doel = event.target as HTMLElement;
-    if (event.altKey || event.ctrlKey || event.metaKey || doel.matches('select, input')) return;
+    if (event.altKey || event.ctrlKey || event.metaKey || doel.closest('select, input, details')) return;
     const toets = PIJLEN[event.key];
     if (!toets || !remotes.some((remote) => remote.id === keuze.value && remote.bereikbaar)) return;
     event.preventDefault();

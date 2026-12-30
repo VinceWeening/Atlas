@@ -15,9 +15,29 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Atlas">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<!-- Thema en scherm vóór de eerste weergave, anders flitst bij het openen kort het donkere Vandaag (zie uiterlijk.ts). -->
+<script>
+(function () {
+  var d = document.documentElement;
+  try {
+    var t = localStorage.getItem('atlas-thema');
+    var a = JSON.parse(localStorage.getItem('atlas-donker-avond') || 'null') || { aan: true, van: '22:00', tot: '07:00' };
+    var n = new Date(), u = ('0' + n.getHours()).slice(-2) + ':' + ('0' + n.getMinutes()).slice(-2);
+    var avond = a.aan && a.van !== a.tot && (a.van < a.tot ? u >= a.van && u < a.tot : u >= a.van || u < a.tot);
+    var licht = !avond && (t === 'licht' || (t !== 'donker' && matchMedia('(prefers-color-scheme: light)').matches));
+    d.dataset.thema = licht ? 'licht' : 'donker';
+    d.style.colorScheme = licht ? 'light' : 'dark';
+    if (localStorage.getItem('atlas-minder-glas') === 'true') d.classList.add('minder-glas');
+  } catch (e) {}
+  var s = location.hash.slice(1).split('/')[0];
+  if (/^(huis|cameras|media)$/.test(s)) d.dataset.start = s;
+  if (s === 'huis') window.atlasApparaten = fetch('/api/apparaten', { signal: AbortSignal.timeout(12000) }).catch(() => null);
+})();
+</script>
 </head>
 <body>
 <div class="app g-app" data-scherm="vandaag">
+  <script>if (document.documentElement.dataset.start) document.currentScript.parentElement.dataset.scherm = document.documentElement.dataset.start;</script>
   <!-- De lucht zoals hij buiten is: de achtergrond van de hele app. -->
   <div class="lucht" id="lucht" aria-hidden="true"></div>
   <a class="spring-link" href="#inhoud">Naar inhoud</a>
@@ -80,37 +100,80 @@
     <section class="g-scherm" id="scherm-huis" aria-labelledby="huis-titel" hidden>
       <div class="g-scherm-kop">
         <h1 class="g-titel" id="huis-titel">Huis</h1>
-        <div class="g-segment g-mat" role="group" aria-label="Weergave van het huis">
-          <button type="button" data-huis="ruimtes" aria-pressed="true">Ruimtes</button>
-          <button type="button" data-huis="apparaten" aria-pressed="false">Apparaten</button>
-          <button type="button" data-huis="regels" aria-pressed="false">Regels</button>
+        <div class="g-segment g-mat" role="tablist" aria-label="Weergave van het huis">
+          <button type="button" data-huis="ruimtes" id="huis-tab-ruimtes" role="tab" aria-controls="huis-ruimtes" aria-selected="true">Ruimtes</button>
+          <button type="button" data-huis="apparaten" id="huis-tab-apparaten" role="tab" aria-controls="pagina-apparaten" aria-selected="false">Apparaten</button>
+          <button type="button" data-huis="regels" id="huis-tab-regels" role="tab" aria-controls="huis-regels" aria-selected="false">Regels</button>
         </div>
       </div>
-      <div id="huis-regels" class="hb" hidden></div>
-      <div id="huis-ruimtes">
+      <div id="huis-regels" role="tabpanel" aria-labelledby="huis-tab-regels" class="hb" hidden>
+        <p class="hb-sub" role="status">Scènes en automatiseringen laden…</p>
+        <div class="hb-regellijst huis-laden" aria-hidden="true"><div class="hb-laadrij"></div><div class="hb-laadrij"></div><div class="hb-laadrij"></div></div>
+      </div>
+      <div id="huis-ruimtes" role="tabpanel" aria-labelledby="huis-tab-ruimtes">
         <div class="g-samenvatting">
-          <p id="lampen-aan" aria-live="polite"></p>
+          <div class="huis-lichtstand" aria-live="polite"><p id="lampen-aan">Huis laden…</p><span id="lampen-plekken"></span></div>
+          <button type="button" class="g-pil g-mat" id="huis-herstel" hidden>Opnieuw proberen</button>
           <button type="button" class="g-pil g-mat" id="alles-uit" hidden>
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 2.5v9"/><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/></svg>
             Alle lampen uit
           </button>
+          <div class="huis-dimtip"><span class="huis-dimtip-tik">Vegen dimt&nbsp;· vasthouden: details</span><span class="huis-dimtip-muis">Slepen dimt&nbsp;· ••• voor details</span><button type="button" aria-label="Dimtip sluiten">×</button></div>
         </div>
         <section class="g-sectie" id="scenes-sectie" aria-labelledby="scenes-kop" hidden>
           <div class="g-sectie-kop"><h2 id="scenes-kop">Scènes</h2></div>
           <div class="g-scenes" id="scenes"></div>
         </section>
-        <section class="g-sectie g-led-sectie" id="led-sectie" aria-label="Ledpaneel" hidden>
+        <section class="g-sectie g-led-sectie" id="led-sectie" aria-labelledby="led-kop" hidden>
+          <div class="g-sectie-kop"><h2 id="led-kop">Ledpaneel</h2></div>
           <div class="g-tegels" id="led-tegels"></div>
         </section>
         <div id="ruimtes"></div>
       </div>
-      <section class="pagina g-apparaten" id="pagina-apparaten" aria-label="Alle apparaten" hidden>
+      <section class="pagina g-apparaten" id="pagina-apparaten" role="tabpanel" aria-labelledby="huis-tab-apparaten" hidden>
         <div class="pagina-kop">
           <input class="inst-veld pagina-zoek" id="apparaten-zoek" type="search" placeholder="Zoek een apparaat of ruimte" aria-label="Zoek een apparaat of ruimte">
           <div class="segment filters" id="apparaten-filters" role="group" aria-label="Soort apparaat"></div>
         </div>
+        <div class="huis-dimtip"><span class="huis-dimtip-tik">Vegen dimt&nbsp;· vasthouden: details</span><span class="huis-dimtip-muis">Slepen dimt&nbsp;· ••• voor details</span><button type="button" aria-label="Dimtip sluiten">×</button></div>
         <div class="ruimte-kaarten" id="apparaten-lijst"></div>
       </section>
+      <!-- Ook tijdens de eerste download heeft Huis al de indeling van het gekozen tabblad. -->
+      <script>
+        if (document.documentElement.dataset.start === 'huis') {
+          const deel = location.hash.split('/')[1];
+          const tab = document.getElementById('huis-tab-' + (['apparaten', 'regels'].includes(deel) ? deel : 'ruimtes'));
+          try {
+            if (localStorage.getItem('atlas-dimtip-gezien')) document.querySelectorAll('.huis-dimtip').forEach(tip => tip.hidden = true);
+          } catch {}
+          document.getElementById('scherm-huis').hidden = false;
+          for (const knop of document.querySelectorAll('[data-huis]')) {
+            knop.setAttribute('aria-selected', String(knop === tab));
+            document.getElementById(knop.getAttribute('aria-controls')).hidden = knop !== tab;
+          }
+          if (tab.dataset.huis !== 'regels') {
+            const kamers = tab.dataset.huis === 'ruimtes';
+            const lijst = document.getElementById(kamers ? 'ruimtes' : 'apparaten-lijst');
+            const tegel = '<div class="g-tegel-vak g-laden" aria-hidden="true"></div>';
+            if (kamers) {
+              document.getElementById('scenes-sectie').hidden = false;
+              document.getElementById('scenes').innerHTML = tegel.repeat(3);
+            }
+            for (const n of [2, 1, 2, 1]) {
+              const kaart = document.createElement('div');
+              kaart.className = 'huis-laden ' + (kamers ? 'g-sectie g-ruimte' : 'gl ruimte-kaart');
+              kaart.dataset.breedte = n;
+              kaart.setAttribute('aria-hidden', 'true');
+              kaart.innerHTML = '<span class="huis-laden-kop"></span><div class="g-tegels">' + tegel.repeat(n) + '</div>';
+              lijst.append(kaart);
+            }
+            // De lijst is een kolomindeling met rijen van 1 px (zie kolommen.ts): zonder hoogte in rijen liggen de
+            // kaarten over elkaar en duwt de eerste echte indeling alles eronder weg.
+            const gat = parseFloat(getComputedStyle(lijst).columnGap) || 0;
+            for (const kaart of lijst.children) if (kaart.offsetHeight) kaart.style.gridRowEnd = 'span ' + Math.ceil(kaart.offsetHeight + gat);
+          }
+        }
+      </script>
     </section>
 
     <!-- Camera’s: live en terugkijken, één groot beeld of alle camera’s tegelijk. -->

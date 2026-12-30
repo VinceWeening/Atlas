@@ -49,7 +49,7 @@ export type Instellingen = {
   vertrek: { reistijd: number; plekken: { naam: string; minuten: number }[] };
   assistent: { vragen: boolean; hardop: boolean; cloud: boolean; handelen?: boolean; overMij: string };
   weergave: { rustig: boolean; beweging: boolean; agendaAantal: number; mailAantal: number };
-  ledpaneel?: { berichten: { id: string; tekst: string; kleur: string; lopend: boolean }[] };
+  ledpaneel?: { berichten: { id: string; tekst: string; kleur: string; lopend: boolean; snelheid?: number }[] };
 };
 type Opties = {
   frigate: { ingesteld: boolean; bereikbaar: boolean };
@@ -1074,8 +1074,7 @@ export function instellingen(terug: { google: () => void; opgeslagen: (inst: Ins
     if (!venster.open) venster.showModal();
     void teken(direct);
   };
-  document.getElementById('tandwiel')!.addEventListener('click', () => openen?.());
-  document.getElementById('meldingen-knop')?.addEventListener('click', () => openen?.('meldingen'));
+  // Het tandwiel zelf en de meldingenknop staan in main.ts: dit bestand wordt pas bij de eerste tik geladen.
   document.getElementById('instellingen-sluit')!.addEventListener('click', () => venster.close());
   // Klikken naast het venster sluit het ook.
   venster.addEventListener('click', (e) => e.target === venster && venster.close());

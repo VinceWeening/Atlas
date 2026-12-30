@@ -832,7 +832,7 @@ liveBeeld(app, {
 });
 
 if (existsSync(webDir)) {
-  await app.register(fastifyStatic, { root: webDir });
+  await app.register(fastifyStatic, { root: webDir, preCompressed: true });
   app.setNotFoundHandler((request, reply) => {
     if (request.url.startsWith('/api/')) return reply.code(404).send({ fout: 'Onbekend adres' });
     return reply.sendFile('index.html');

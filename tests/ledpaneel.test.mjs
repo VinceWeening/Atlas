@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import ts from 'typescript';
 import { alsActie, naarStudio, vanStudio } from '../server/dist/ledpaneel.js';
 
 test('alleen geldige opdrachten voor het ledpaneel komen door', () => {
@@ -117,4 +119,35 @@ test('het dartpaneel geeft de uitgooiroute, spelhint en een verlopen verbinding 
   assert.equal(vanStudio({ ...data, game: { ...game, route: [], hint: 'BULL' } }).hint, 'BULL');
   assert.equal(vanStudio({ ...data, seen: 1 }).tekst, 'Wacht op partij');
   assert.equal(vanStudio({ ...data, seen: 1 }).hint, undefined);
+});
+
+/** Losse exports uit een webmodule, zonder de rest van de pagina te laden. */
+async function uitWeb(bestand, ...namen) {
+  const bron = readFileSync(new URL('../web/src/' + bestand, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+  const delen = namen.map((naam) => {
+    const begin = bron.indexOf('export const ' + naam + ' ');
+    assert.ok(begin >= 0, naam);
+    return bron.slice(begin, bron.indexOf(';\n', begin) + 1);
+  });
+  const { outputText } = ts.transpileModule(delen.join('\n'), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
+  });
+  return import('data:text/javascript;base64,' + Buffer.from(outputText).toString('base64'));
+}
+
+test('formulier, lijst en tegel maken dezelfde ledopdracht, met snelheid', async () => {
+  const { loopt, tekstOpdracht } = await uitWeb('ledpaneel.ts', 'STANDAARD_SNELHEID', 'loopt', 'tekstOpdracht');
+  assert.equal(loopt('Hallo!', false), false);
+  assert.equal(loopt('  Hallo!  ', false), false);
+  assert.equal(loopt('Hallo jij', false), true, 'langer dan het paneel loopt altijd');
+  assert.equal(loopt('Hoi', true), true);
+  const b = { tekst: 'Eten is klaar', kleur: '#ffffff', lopend: false };
+  assert.deepEqual(tekstOpdracht({ ...b, id: 'a', snelheid: 25 }), { actie: 'tekst', ...b, lopend: true, snelheid: 25 });
+  assert.equal(tekstOpdracht(b).snelheid, 60);
+  assert.deepEqual(alsActie(tekstOpdracht({ ...b, snelheid: 25 })), tekstOpdracht({ ...b, snelheid: 25 }));
+});
+
+test('een kaart is zo breed als zijn tegels', async () => {
+  const { deelBreedte } = await uitWeb('paginas.ts', 'deelBreedte');
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 8].map(deelBreedte), ['2', '1', '2', '3', '2', '3', '3']);
 });

@@ -1,5 +1,5 @@
 import { schuif, schuiftNu } from './lamp';
-import { meldFout, post } from './melding';
+import { meldFout, post, wisFout } from './melding';
 
 // Tv's en speakers: wat er speelt, afspelen, volume en bron. Een andere bediening dan een schakelaar, want bij media
 // wil je pauzeren en zachter zetten, niet alleen aan en uit. Wordt gebruikt op Overzicht (Speelt nu) en bij Apparaten.
@@ -45,12 +45,13 @@ let bezig = 0;
 export const mediaBezig = () => bezig > 0;
 
 async function stuur(id: string, naam: string, actie: Actie, waarde?: number | boolean | string) {
+  wisFout(id);
   bezig++;
   try {
     await post(`/api/media/${encodeURIComponent(id)}`, waarde === undefined ? { actie } : { actie, waarde });
   } catch (fout) {
     console.error('Media bedienen mislukt', fout);
-    meldFout(`${naam} reageert niet`);
+    meldFout(`${naam} reageert niet`, id);
   }
   setTimeout(() => (bezig = Math.max(0, bezig - 1)), 900);
 }

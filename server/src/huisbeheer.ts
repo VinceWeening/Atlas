@@ -159,7 +159,7 @@ export function huisBeheer(app: FastifyInstance, huis: HomeAssistant | Voorbeeld
         }));
       return reply.header('cache-control', 'no-store').send({ voorbeeld: !ha, regels });
     } catch {
-      return fout(reply, 502, 'Home Assistant reageert niet.');
+      return fout(reply, 502, 'Je huis is even niet bereikbaar.');
     }
   });
   const soortVan = (id: string) => (id.startsWith('scene.') ? 'scene' : 'automation');
@@ -169,7 +169,7 @@ export function huisBeheer(app: FastifyInstance, huis: HomeAssistant | Voorbeeld
     if (!bewerkId.test(id)) return fout(reply, 400, 'Ongeldige regel');
     try {
       const item = (await register()).find((x) => x.id === id);
-      if (!item?.sleutel) return fout(reply, 404, 'Deze configuratie wordt buiten de Home Assistant-editor beheerd.');
+      if (!item?.sleutel) return fout(reply, 404, 'Deze regel is op een andere plek gemaakt en kun je hier niet aanpassen.');
       const raw = await haal(id, item.sleutel);
       try {
         const regel = leesRegel(soortVan(id), raw);
@@ -180,14 +180,14 @@ export function huisBeheer(app: FastifyInstance, huis: HomeAssistant | Voorbeeld
         return fout(
           reply,
           422,
-          'Deze configuratie bevat extra stappen of speciale apparaten. Bewerk ze in Home Assistant om alle details te behouden.',
+          'Deze regel heeft stappen die Atlas niet kent. Pas hem aan in de uitgebreide editor, zodat er niets verloren gaat.',
         );
       }
     } catch {
       return fout(
         reply,
         502,
-        'Configuratie niet beschikbaar. Controleer of Atlas beheerrechten heeft in Home Assistant.',
+        'Deze regel is nu niet te openen. Controleer bij Koppelingen of Atlas je huis mag beheren.',
       );
     }
   });
@@ -223,10 +223,10 @@ export function huisBeheer(app: FastifyInstance, huis: HomeAssistant | Voorbeeld
           if (regel.soort === 'scene') {
             const vast = new Set(vasteApparaten(basis));
             if (regel.dan.some((a) => 'id' in a && vast.has(a.id)))
-              return fout(reply, 422, 'Dit apparaat wordt in Home Assistant beheerd.');
+              return fout(reply, 422, 'Dit apparaat kun je hier niet aanpassen.');
           }
         } catch {
-          return fout(reply, 422, 'Bewerk deze configuratie in Home Assistant.');
+          return fout(reply, 422, 'Deze regel kun je alleen in de uitgebreide editor aanpassen.');
         }
       }
       const config = schrijfRegel(regel, basis);
@@ -243,8 +243,50 @@ export function huisBeheer(app: FastifyInstance, huis: HomeAssistant | Voorbeeld
       return fout(
         reply,
         502,
-        'Opslaan niet bevestigd. Controleer de configuratie in Home Assistant voordat je opnieuw opslaat.',
+        'Het is niet zeker of het opslaan is gelukt. Kijk eerst of de regel klopt voordat je opnieuw opslaat.',
       );
+    } finally {
+      schrijft = false;
+    }
+  });
+  // Verwijderen kan alleen voor een regel die in de editor van Home Assistant is gemaakt (met een eigen sleutel), en
+  // alleen als hij sinds het openen niet is gewijzigd. Home Assistant haalt dan precies dat ene item weg.
+  app.delete<{ Params: { id: string }; Querystring: { versie?: string } }>('/api/huis/regels/:id', async (req, reply) => {
+    const { id } = req.params;
+    const oud = req.query.versie;
+    if (!bewerkId.test(id)) return fout(reply, 400, 'Ongeldige regel');
+    if (typeof oud !== 'string' || !/^[0-9a-f]{64}$/.test(oud)) return fout(reply, 400, 'Open de regel opnieuw voordat je hem verwijdert.');
+    if (schrijft) return fout(reply, 409, 'Bezig met opslaan. Probeer het nog een keer.');
+    schrijft = true;
+    try {
+      let key: string | null | undefined;
+      let basis: Config;
+      try {
+        key = (await register()).find((x) => x.id === id)?.sleutel;
+        if (!key)
+          return fout(
+            reply,
+            404,
+            'Deze regel is op een andere plek gemaakt, bijvoorbeeld in een YAML-bestand. Verwijder hem daar, dan blijft de rest van dat bestand heel.',
+          );
+        basis = await haal(id, key);
+      } catch {
+        return fout(reply, 502, 'Je huis is even niet bereikbaar. Er is niets verwijderd.');
+      }
+      if (versie(basis) !== oud) return fout(reply, 409, 'Sinds het openen is deze regel gewijzigd. Open hem opnieuw.');
+      // Home Assistant bewaart de sleutel ook in het item zelf. Klopt die niet, dan raken we niets aan.
+      if (ha && basis.id !== undefined && basis.id !== key) return fout(reply, 409, 'Deze regel klopt niet met Home Assistant. Er is niets verwijderd.');
+      try {
+        if (ha) await ha.verwijderConfig(soortVan(id), key);
+        else {
+          delete demo[id];
+          bewaar('voorbeeld-regels', demo);
+          toonVoorbeeldScenes();
+        }
+      } catch {
+        return fout(reply, 502, 'Het is niet zeker of verwijderen is gelukt. Kijk in de lijst voordat je het opnieuw probeert.');
+      }
+      return { ok: true, voorbeeld: !ha };
     } finally {
       schrijft = false;
     }

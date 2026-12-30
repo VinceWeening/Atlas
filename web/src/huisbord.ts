@@ -1,8 +1,8 @@
 import type { Bord, HuisTegel } from '../../server/src/huisbeheer';
 import type { Garmin } from './garmin';
 import { dimtNu, icoon, icoonVoor, maakTegel } from './tegels';
-import { APPS } from './tv';
-import { basisApps, maakTvTegel, openTvScherm, type Remote } from './huistv';
+import { APPS, basisApps, maakTvTegel, type Remote } from './tvtegel';
+import { openNaLaden } from './vensterladen';
 import {
   api,
   bijElkaar,
@@ -32,7 +32,7 @@ type Opties = {
   storing: () => boolean;
   details: (a: Ding) => void;
   schakel: (a: Ding) => Promise<void>;
-  dim: (a: Ding, n: number) => Promise<void>;
+  dim: (a: Ding, n: number, sinds?: number) => Promise<unknown>;
   kamerUpdate: () => void;
   openTv: (id: string) => void;
   ledKaart: () => HTMLElement;
@@ -349,11 +349,11 @@ export function maakHuisbord(root: HTMLElement, o: Opties) {
     );
   }
 
-  function toevoegen() {
+  function toevoegen(soort = '') {
     const { venster, inhoud, voet, melding } = dialoog('Tegels toevoegen');
     const lijst = el('div', 'hb-lijst');
     let zoek = '',
-      groep = '';
+      groep = soort;
     const selectie = new Set(concept!.map((t) => canoniek(t.id)));
     const toevoegingen = new Set<string>();
     const klaar = knop(
@@ -418,7 +418,7 @@ export function maakHuisbord(root: HTMLElement, o: Opties) {
     input.setAttribute('aria-label', 'Zoek tegels');
     const filter = keuze(
       [['', 'Alle soorten'], ...[...new Set(items.map((i) => i.groep))].sort().map((g): [string, string] => [g, g])],
-      '',
+      groep,
       (v) => {
         groep = v;
         vul();
@@ -430,7 +430,7 @@ export function maakHuisbord(root: HTMLElement, o: Opties) {
     inhoud.append(zoekbalk, lijst);
     vul();
     voet.append(klaar);
-    melding.textContent = 'De indeling wordt bewaard zodra je op Opslaan tikt.';
+    melding.textContent = 'De indeling geldt zodra je op Opslaan tikt.';
   }
 
   function pasAan(index: number) {
@@ -535,7 +535,7 @@ export function maakHuisbord(root: HTMLElement, o: Opties) {
         el(
           'small',
           'hb-sub',
-          'Vuur opent een haardvideo via YouTube. Open Haard vereist de losse tv-app. Alleen beschikbaar met een Android TV-afstandsbediening.',
+          'Haardvideo speelt een video via YouTube. Haard-app opent de losse app Open Haard op de tv. Alleen beschikbaar met een Android TV-afstandsbediening.',
         ),
       );
     }
@@ -698,7 +698,7 @@ export function maakHuisbord(root: HTMLElement, o: Opties) {
         bezig: o.bezig.has(a.id),
         gestart: o.gestart.has(a.id),
         schakel: () => void o.schakel(a),
-        dim: a.soort === 'light' ? (n) => void o.dim(a, n) : undefined,
+        dim: a.soort === 'light' ? (n, sinds) => void o.dim(a, n, sinds) : undefined,
         details: () => o.details(a),
       });
       if (t.titel) tegel.querySelector('.g-tegel-naam')!.textContent = t.titel;
@@ -800,7 +800,7 @@ export function maakHuisbord(root: HTMLElement, o: Opties) {
           bericht = '';
           teken(true);
         }),
-        knop('+ Tegels', toevoegen),
+        knop('+ Tegels', () => toevoegen()),
         knop(
           'Opslaan',
           async () => {
@@ -917,8 +917,12 @@ export function maakHuisbord(root: HTMLElement, o: Opties) {
   window.addEventListener('pointercancel', () => (aanraken = false));
   async function laad() {
     if (bezig || concept || opslaan) return;
+    // Bij het opstarten vragen pasToe en de instellingen dit vlak na elkaar; één keer is genoeg.
+    if (bord && Date.now() - profielVerversing < 3000) return;
     profielVerversing = Date.now();
     bezig = true;
+    // Kwam deze poging van "Opnieuw proberen", dan blijft de focus op het bord.
+    const vanHier = !bord && root.contains(document.activeElement);
     if (!bord) root.replaceChildren(el('p', 'hb-sub', 'Profielen ophalen…'));
     try {
       const data = await api<Bord>('profielen');
@@ -926,9 +930,10 @@ export function maakHuisbord(root: HTMLElement, o: Opties) {
         bord = data;
       teken();
     } catch (e) {
-      if (!bord) root.replaceChildren(el('p', 'hb-melding', fout(e)), knop('Opnieuw', laad));
+      if (!bord) root.replaceChildren(el('p', 'hb-melding', fout(e)), knop('Opnieuw proberen', laad));
     } finally {
       bezig = false;
+      if (vanHier && document.activeElement === document.body) root.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
     }
   }
   async function afstand() {
@@ -944,12 +949,12 @@ export function maakHuisbord(root: HTMLElement, o: Opties) {
     teken();
     o.kamerUpdate();
   }
-  let scherm: ReturnType<typeof openTvScherm> | undefined;
+  let scherm: ReturnType<typeof import('./huistv').openTvScherm> | undefined;
   function tvTegel(a: Ding, t: HuisTegel, lijst: Ding[]) {
-    return maakTvTegel(a, t, lijst, remotes, () => {
+    return maakTvTegel(a, t, lijst, remotes, () => openNaLaden('Tv-bediening', () => import('./huistv'), ({ openTvScherm }) => {
       scherm = openTvScherm(a, t, o.apparaten, () => remotes, o.openTv, o.ververs, () => o.details(a));
       scherm.venster.addEventListener('close', () => { scherm = undefined; }, { once: true });
-    });
+    }));
   }
   function kamerTv(a: Ding) {
     const lijst = o.apparaten();
@@ -958,6 +963,13 @@ export function maakHuisbord(root: HTMLElement, o: Opties) {
   }
   return {
     kamerTv,
+    kiesLedtegel() {
+      if (!bord || opslaan) return;
+      items = catalogus();
+      concept ??= structuredClone(profiel().tegels ?? basis());
+      teken(true);
+      toevoegen('Ledpaneel');
+    },
     werkTvBij: () => scherm?.werkBij(),
     haalAfstand: () => void afstand(),
     tvSleutel: () => [remotes, bord?.versie, profielId],

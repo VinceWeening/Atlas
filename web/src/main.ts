@@ -5,32 +5,48 @@ import './glas.css';
 import './huis.css';
 import { maakHuisbord } from './huisbord';
 import './bediening.css';
+import './huis-ux.css';
+import './huis-details.css';
+import './huis-navigatie.css';
+import './huis-systeem.css';
 import { bijElkaar, isTv, cameraInstelling, hoofdApparaten } from './huis-ui';
-import { maakRegels } from './regeleditor';
+import { laadVooruit, openNaLaden } from './vensterladen';
 import './uiterlijk';
+import './focusterug';
 import './schuifbalk';
-import { vervangMetFocus } from './dom';
-import { instellingen, openInstellingen, type Instellingen } from './instellingen';
-import { lampSchuiven, schuiftNu } from './lamp';
-import { maakApparaten, maakCameras } from './paginas';
-import { meldFout, post } from './melding';
+import { alleenLadend, legUitRond, vervangMetFocus } from './dom';
+import type { Instellingen } from './instellingen';
+import { lampSchuiven, onthoudStanden, schuiftNu } from './lamp';
+import { deelBreedte, maakApparaten, maakCameras, vulLaatsteRij } from './paginas';
+import { bewaakHuisMeldingen, meldFout, wisFout, post, toast, toonActie, toonBevestiging } from './melding';
 import { begroeting } from './glans';
 import { tekenLucht } from './lucht';
 import { garminKaart, haalGarmin, meting, type Garmin } from './garmin';
 import { startOpdracht } from './opdracht';
 import { startHeyAtlas } from './heyatlas';
-import { maakMediaBlok } from './media';
+import { maakMediaBlok, mediaBediening, mediaBezig } from './media';
 import { maakFilmZoeken } from './films';
-import { maakTvBediening } from './tv';
+
 import { maakBriefing, briefingTekst } from './briefing';
 import { dimtNu, icoon, icoonVoor, maakTegel, soortVan, staatTekst, type TegelApparaat } from './tegels';
 import { metVerwachting, verwacht, type Verwachting } from './verwacht';
 import { isLed, maakLedpaneel } from './ledpaneel';
+import { bewaakMelding, wijsOpMeer } from './vensterhulp';
+import { adresInBehandeling, naVensters, volgVenster } from './venstergeschiedenis';
+import { vulKolommen } from './kolommen';
+import { bewaarHuis, laatsteHuis } from './huisgeheugen';
 
 // Atlas in de Glas-vormgeving: vier tabbladen (Vandaag, Huis, Camera's, Media), een briefing in gewone taal en tegels
 // zoals in een home-app. De lucht achter alles is de lucht van nu.
 
-const openTv=maakTvBediening();
+let afstand: ReturnType<typeof import('./tv').maakTvBediening> | undefined;
+function openTv(id?: string) {
+  void openNaLaden('Afstandsbediening', () => import('./tv'), module => {
+    afstand ??= module.maakTvBediening();
+    void afstand(id);
+  });
+}
+document.getElementById('tv-open')!.addEventListener('click', () => openTv());
 type HuisKeuze='ruimtes'|'apparaten'|'regels';
 /** Een oude link of knop naar 'bord' (Mijn huis stond vroeger op Huis) wordt Ruimtes. */
 const huisKeuze=(w?:string):HuisKeuze|undefined=>w==='apparaten'||w==='regels'||w==='ruimtes'?w:w?'ruimtes':undefined;
@@ -87,6 +103,7 @@ const staat = {
   ruimtes: null as Ruimte[] | null,
   overig: [] as Apparaat[],
   apparatenFout: false,
+  apparatenBijgewerkt: 0,
   overzicht: null as Overzicht | null,
   overzichtFout: false,
   garmin: null as Garmin | null,
@@ -104,15 +121,50 @@ const staat = {
 // ---------------------------------------------------------------------------------------------------------------
 // Schermen
 
+bewaakHuisMeldingen();
+const huisPosities = new Map<HuisKeuze, number>();
+function bewaarPositie() {
+  if (staat.scherm === 'huis') huisPosities.set(staat.huisWeergave, window.scrollY);
+}
+function herstelPositie() {
+  if (staat.scherm === 'huis') {
+    const eerste = document.querySelector('#scherm-huis [role=tabpanel]:not([hidden]) :is(#ruimtes, #apparaten-lijst) > *');
+    if (eerste) legUitRond(eerste);
+  }
+  window.scrollTo({ top: staat.scherm === 'huis' ? huisPosities.get(staat.huisWeergave) ?? 0 : 0, behavior: 'instant' });
+}
+
+function leesAdres() {
+  const [scherm, deel] = location.hash.slice(1).split('/');
+  if (scherm === 'huis') staat.huisWeergave = huisKeuze(deel) ?? 'ruimtes';
+  return scherm;
+}
+
 function kiesScherm(scherm: Scherm, opties: { weergave?: HuisKeuze } = {}) {
-  const ander = scherm !== staat.scherm;
+  bewaarPositie();
+  const vorig = staat.scherm;
+  const vorigeTab = staat.huisWeergave;
+  const ander = scherm !== vorig;
   staat.scherm = scherm;
   const weergave = huisKeuze(opties.weergave);
   if (weergave) staat.huisWeergave = weergave;
-  try { history.replaceState(null, '', `#${scherm}`); } catch { /* Geen geschiedenis, geen probleem. */ }
+  naVensters(() => {
+    const adres = staat.scherm === 'huis' && staat.huisWeergave !== 'ruimtes' ? `#huis/${staat.huisWeergave}` : `#${staat.scherm}`;
+    try {
+      if (location.hash !== adres) {
+        // Wisselen tussen de tabbladen van Huis vervangt de stap: Terug verlaat Huis en sluit anders alleen vensters.
+        if (vorig === 'huis' && staat.scherm === 'huis') history.replaceState(null, '', adres);
+        else {
+          if (!location.hash) history.replaceState(null, '', `#${vorig}`);
+          history.pushState(null, '', adres);
+        }
+      }
+    } catch { /* Geen geschiedenis, geen probleem. */ }
+  });
   pasToe();
+  if (ander || vorigeTab !== staat.huisWeergave) herstelPositie();
+  else if (scherm === 'huis' && !weergave) window.scrollTo({ top: 0, behavior: 'instant' });
   if (ander) {
-    window.scrollTo({ top: 0, behavior: 'instant' });
     if (!rustig()) {
       const main = $('inhoud');
       main.classList.remove('g-wissel');
@@ -125,7 +177,11 @@ function kiesScherm(scherm: Scherm, opties: { weergave?: HuisKeuze } = {}) {
 function pasToe() {
   const blokken = staat.inst?.blokken ?? {};
   for (const s of SCHERMEN) $(`scherm-${s}`).hidden = s !== staat.scherm;
+  delete document.documentElement.dataset.start;
   app.dataset.scherm = staat.scherm;
+  // Op Huis kondigt iedere melding zichzelf aan.
+  if (staat.scherm === 'huis') $('toasts').removeAttribute('aria-live');
+  else $('toasts').setAttribute('aria-live', 'polite');
   app.classList.toggle('zonder-beweging', rustig());
   document.querySelectorAll<HTMLButtonElement>('.g-tab').forEach((k) => {
     if (k.dataset.scherm === staat.scherm) k.setAttribute('aria-current', 'page');
@@ -139,11 +195,15 @@ function pasToe() {
   $('pagina-apparaten').hidden = !apparatenOpen;
   $('huis-ruimtes').hidden = staat.huisWeergave !== 'ruimtes';
   $('huis-regels').hidden = staat.huisWeergave !== 'regels';
-  if(staat.scherm==='huis'&&staat.huisWeergave==='regels')void editor.laad();
+  if(staat.scherm==='huis'&&staat.huisWeergave==='regels')void toonRegels();
   if(staat.scherm==='vandaag'||staat.scherm==='huis')void huisbord.laad();
-  document.querySelectorAll<HTMLButtonElement>('[data-huis]').forEach((k) => k.setAttribute('aria-pressed', String(k.dataset.huis === staat.huisWeergave)));
+  if (dimtipGezien) sluitDimtips();
+  huisTabs.forEach((knop) => {
+    const actief = knop.dataset.huis === staat.huisWeergave;
+    knop.setAttribute('aria-selected', String(actief));
+    knop.tabIndex = actief ? 0 : -1;
+  });
   $('pagina-cameras').hidden = staat.scherm !== 'cameras';
-  if (apparatenOpen) apparaten.laad();
   if (staat.scherm === 'cameras') {
     cameraScherm.zet(staat.huis?.cameras ?? []);
     cameraScherm.ververs();
@@ -156,19 +216,87 @@ function pasToe() {
   }
   tekenVandaag();
   tekenHuis();
+  vandaagGegevens();
 }
 
+// Overzicht (agenda en weer), vertrek, afval en Garmin staan alleen op Vandaag. Op Huis, Camera's en Media hoeven ze
+// niet mee te laden; ze komen zodra je Vandaag opent, of al als je naar die tab wijst, en daarna op hun eigen tempo.
+const opgehaald = { overzicht: 0, vertrek: 0, garmin: 0 };
+function vandaagGegevens(vooruit = false) {
+  if (document.visibilityState !== 'visible' || (!vooruit && staat.scherm !== 'vandaag')) return;
+  const nu = Date.now();
+  if (nu - opgehaald.overzicht >= 60_000) { opgehaald.overzicht = nu; void laadOverzicht(); }
+  if (nu - opgehaald.vertrek >= 120_000) { opgehaald.vertrek = nu; void laadVertrek(); }
+  if (nu - opgehaald.garmin >= 60_000) { opgehaald.garmin = nu; void laadGarmin(); }
+}
+for (const soort of ['pointerenter', 'focus', 'touchstart'] as const)
+  document.querySelector('.g-tab[data-scherm="vandaag"]')?.addEventListener(soort, () => vandaagGegevens(true), { passive: true });
+
 document.querySelectorAll<HTMLButtonElement>('.g-tab').forEach((k) => k.addEventListener('click', () => kiesScherm(k.dataset.scherm as Scherm)));
-document.querySelectorAll<HTMLButtonElement>('[data-huis]').forEach((k) =>
-  k.addEventListener('click', () => kiesScherm('huis', { weergave: huisKeuze(k.dataset.huis) })),
-);
+const huisTabs = [...document.querySelectorAll<HTMLButtonElement>('[data-huis]')];
+huisTabs.forEach((knop, index) => {
+  knop.addEventListener('click', () => kiesScherm('huis', { weergave: huisKeuze(knop.dataset.huis) }));
+  knop.addEventListener('keydown', (event) => {
+    const laatste = huisTabs.length - 1;
+    const doel = { ArrowLeft: (index + laatste) % huisTabs.length, ArrowRight: (index + 1) % huisTabs.length, Home: 0, End: laatste }[event.key];
+    if (doel === undefined) return;
+    event.preventDefault();
+    huisTabs[doel].click();
+    huisTabs[doel].focus({ preventScroll: true });
+  });
+});
+const dimtips = document.querySelectorAll<HTMLElement>('.huis-dimtip');
+const sluitDimtips = () => dimtips.forEach(tip => { tip.hidden = true; });
+let dimtipGezien = false;
+try { dimtipGezien = !!localStorage.getItem('atlas-dimtip-gezien'); } catch { /* Optioneel. */ }
+const onthoudDimtip = () => {
+  dimtipGezien = true;
+  try { localStorage.setItem('atlas-dimtip-gezien', '1'); } catch { /* Optioneel. */ }
+};
+if (dimtipGezien) sluitDimtips();
+// Wie al een lamp dimde, kent de veeg. De tip gaat pas weg bij het wisselen van tab, zodat er onder je vinger niets verspringt.
+document.addEventListener('atlas-gedimd', onthoudDimtip);
+document.addEventListener('atlas-losgelaten', () => tekenTegels());
+dimtips.forEach(tip => tip.querySelector('button')!.addEventListener('click', () => {
+  onthoudDimtip();
+  sluitDimtips();
+  const lampen = tip.closest('[role=tabpanel]')?.querySelectorAll<HTMLElement>('.g-tegel[aria-describedby="dim-uitleg"]:not([disabled])');
+  const volgende = [...(lampen ?? [])].find(lamp => lamp.getClientRects().length)
+    ?? huisTabs.find(tab => tab.getAttribute('aria-selected') === 'true');
+  volgende?.focus({ preventScroll: true });
+}));
 $('merk').addEventListener('click', (e) => {
   e.preventDefault();
   kiesScherm('vandaag');
 });
-window.addEventListener('hashchange', () => {
-  const doel = location.hash.slice(1);
-  if (isScherm(doel) && doel !== staat.scherm) kiesScherm(doel);
+document.addEventListener('atlas-nieuw-adres', (event) => {
+  const [doel, deel] = (event as CustomEvent<string>).detail.slice(1).split('/');
+  if (!isScherm(doel)) return;
+  kiesScherm(doel, { weergave: doel === 'huis' ? huisKeuze(deel) ?? 'ruimtes' : undefined });
+  const tab = doel === 'huis'
+    ? huisTabs.find((knop) => knop.getAttribute('aria-selected') === 'true')
+    : document.querySelector<HTMLElement>('.g-tab[aria-current="page"]');
+  tab?.focus({ preventScroll: true });
+});
+window.addEventListener('hashchange', (event) => {
+  if (adresInBehandeling() || new URL(event.newURL).hash !== location.hash) return;
+  bewaarPositie();
+  const was = staat.scherm + '/' + staat.huisWeergave;
+  const doel = leesAdres();
+  if (isScherm(doel)) {
+    staat.scherm = doel;
+    pasToe();
+    if (staat.scherm === 'huis' && was !== 'huis/' + staat.huisWeergave) herstelPositie();
+    // Terug of vooruit in de browser naar een ander tabblad: stond de focus in wat nu verborgen is, dan naar het actieve tabblad.
+    const nu = document.activeElement as HTMLElement | null;
+    if (was !== staat.scherm + '/' + staat.huisWeergave && !document.querySelector('dialog[open]')
+      && (!nu || nu === document.body || !nu.getClientRects().length || nu.matches('[data-huis], .g-tab'))) {
+      const tab = staat.scherm === 'huis'
+        ? document.querySelector<HTMLElement>('[data-huis][aria-selected="true"]')
+        : document.querySelector<HTMLElement>('.g-tab[aria-current="page"]');
+      tab?.focus({ preventScroll: true });
+    }
+  }
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -177,18 +305,27 @@ window.addEventListener('hashchange', () => {
 // Het ledpaneel doet mee als gewone tegels, zodat je ze ook kunt vastzetten op Vandaag.
 const led = maakLedpaneel({
   berichten: () => staat.inst?.ledpaneel?.berichten ?? [],
-  bewaarBerichten: (berichten) => bewaarInst({ ledpaneel: { berichten } }),
+  bewaarBerichten: (berichten) => bewaarInst({ ledpaneel: { berichten } }, false),
   opVerandering: () => tekenTegels(),
+  kiesBericht: () => naVensters(() => {
+    kiesScherm('vandaag');
+    huisbord.kiesLedtegel();
+  }),
 });
 const ledAan = () => staat.inst?.blokken.ledpaneel !== false;
 const ledTegels = () => (ledAan() ? led.tegels() : []);
-const alleApparaten = () => [...(staat.ruimtes ?? []).flatMap((r) => r.apparaten), ...staat.overig, ...ledTegels()];
+/** Zolang de eerste gegevens er niet zijn, toont Huis de laatst bekende stand van dit apparaat. */
+const bewaard = laatsteHuis<Ruimte, Apparaat>();
+const uitGeheugen = () => !staat.ruimtes && staat.scherm === 'huis' && !!bewaard;
+const ruimtesNu = () => staat.ruimtes ?? (uitGeheugen() ? bewaard!.ruimtes : null);
+const overigNu = () => (uitGeheugen() ? bewaard!.overig : staat.overig);
+const alleApparaten = () => [...(ruimtesNu() ?? []).flatMap((r) => r.apparaten), ...overigNu(), ...ledTegels()];
 const vind = (id: string) => alleApparaten().find((a) => a.id === id);
 const isLedSchakelaar = (id: string) => /^switch\.led_ble_/.test(id);
 /** De kamer waar het ledpaneel in Home Assistant hangt; daar staan zijn tegels op Huis. */
-const ledKamer = () => staat.ruimtes?.find((r) => r.apparaten.some((a) => isLedSchakelaar(a.id)));
+const ledKamer = () => ruimtesNu()?.find((r) => r.apparaten.some((a) => isLedSchakelaar(a.id)));
 const plekVan = (id: string): string | undefined =>
-  isLed(id) ? (ledKamer()?.naam ?? (id === 'ledpaneel.aan' ? undefined : 'Ledpaneel')) : staat.ruimtes?.find((r) => r.apparaten.some((a) => a.id === id))?.naam;
+  isLed(id) ? (ledKamer()?.naam ?? (id === 'ledpaneel.aan' ? undefined : 'Ledpaneel')) : ruimtesNu()?.find((r) => r.apparaten.some((a) => a.id === id))?.naam;
 /** Technische bediening hoort bij het apparaat. */
 const INSTELKNOP = /autofocus|ir[_ -]?lamp|crossfade|loudness|autoplay|ungroup|groep opheffen|schermstatus|_detect$|_recordings$|_snapshots$|_motion$|_audio$|improve_contrast|review_/i;
 function hoortInHuis(a: Apparaat) {
@@ -203,6 +340,7 @@ const isScene = (a: Apparaat) => a.soort === 'scene' || a.soort === 'script';
 function tekenTegels() {
   tekenVandaag();
   tekenHuis();
+  detailsBij?.();
 }
 
 async function schakelLed(a: Apparaat) {
@@ -221,56 +359,154 @@ async function schakelLed(a: Apparaat) {
   tekenTegels();
 }
 
+const startTimers = new Map<string, ReturnType<typeof setTimeout>>();
 async function schakel(a: Apparaat) {
-  if (staat.bezig.has(a.id) || !a.bereikbaar || !a.bediening) return;
-  if (isLed(a.id)) return schakelLed(a);
-  const start = a.bediening === 'start';
-  const nieuw = start ? true : !a.aan;
-  if (start) {
-    staat.gestart.add(a.id);
-    setTimeout(() => { staat.gestart.delete(a.id); tekenTegels(); }, 1600);
-  } else a.aan = nieuw; // meteen tonen, de volgende ronde van Home Assistant bevestigt het
+  if (!a.bereikbaar || !a.bediening) return;
+  if (isLed(a.id)) return staat.bezig.has(a.id) ? undefined : schakelLed(a);
+  if (a.bediening !== 'start') return void bedien(a, { aan: !a.aan });
+  await startScene(a);
+}
+
+async function startScene(a: Pick<Apparaat, 'id' | 'naam'>) {
+  if (staat.bezig.has(a.id)) return false;
+  // Een scène of script: starten, niet wisselen. Twee keer tikken start hem niet twee keer.
+  wisFout(a.id);
+  staat.gestart.delete(a.id);
+  const huis = staat.scherm === 'huis';
+  const lichtstand = () => alleApparaten().filter((lamp) => lamp.soort === 'light' && lamp.bereikbaar && lamp.aan);
+  const voor = huis ? lichtstand().map((lamp) => lamp.id).sort().join(',') : '';
+  const gestartOm = performance.now();
+  let sceneMelding: HTMLElement | null = null;
+  const bericht = a.naam + ' gestart';
   staat.bezig.add(a.id);
   tekenTegels();
   try {
-    await post(`/api/apparaat/${encodeURIComponent(a.id)}`, { aan: nieuw });
-    if (!start) verwacht(staat.verwacht, a.id, nieuw);
+    await post(`/api/apparaat/${encodeURIComponent(a.id)}`, { aan: true });
+    staat.gestart.add(a.id);
+    if (huis && staat.scherm === 'huis') {
+      sceneMelding = document.querySelector<HTMLElement>('dialog[open] [data-meldplek]');
+      if (sceneMelding && !sceneMelding.querySelector('.g-venster-fout')) tekst(sceneMelding, bericht);
+      else if (!sceneMelding) {
+        const bevestiging = toonBevestiging(bericht);
+        bevestiging.vak.dataset.doorlaat = '';
+        const aanvulling = maak('span');
+        bevestiging.vak.querySelector('.g-toast-tekst')?.append(aanvulling);
+        sceneMelding = aanvulling;
+      }
+    }
+    clearTimeout(startTimers.get(a.id));
+    startTimers.set(a.id, setTimeout(() => {
+      startTimers.delete(a.id);
+      staat.gestart.delete(a.id);
+      tekenTegels();
+    }, 1600));
   } catch (fout) {
-    console.error('Bedienen mislukt', fout);
-    meldFout(`${a.naam} reageert niet`);
-    if (!start) a.aan = !nieuw;
-    else staat.gestart.delete(a.id);
+    console.error('Starten mislukt', fout);
+    meldFout(`${a.naam} reageert niet`, a.id, () => void startScene(a));
+    staat.gestart.delete(a.id);
   }
   staat.bezig.delete(a.id);
   tekenTegels();
-  herlaadNaBedienen();
+  herlaadNaBedienen(sceneMelding ? () => {
+    if (!sceneMelding?.isConnected || staat.scherm !== 'huis') return;
+    if ([...laatstGevraagd].some(([id, tijd]) => id.startsWith('light.') && tijd > gestartOm)) return;
+    const nu = lichtstand();
+    if (nu.map((lamp) => lamp.id).sort().join(',') === voor) return;
+    const stand = !nu.length ? 'alle lampen uit' : nu.length === 1 ? '1 lamp aan' : nu.length + ' lampen aan';
+    if (sceneMelding.textContent === bericht) tekst(sceneMelding, bericht + ' \u00b7 ' + stand);
+    else if (!sceneMelding.textContent) tekst(sceneMelding, ' \u00b7 ' + stand);
+  } : undefined);
+  return staat.gestart.has(a.id);
 }
 
 /** Home Assistant meldt een nieuwe stand vaak pas na een seconde of twee: kort daarna nog eens kijken. */
-function herlaadNaBedienen() {
-  setTimeout(() => { void laadApparaten(); void laadHuis(); }, 700);
+function herlaadNaBedienen(na?: () => void) {
+  setTimeout(() => {
+    void laadApparaten().then((gelukt) => { if (gelukt) na?.(); });
+    void laadHuis();
+  }, 700);
   setTimeout(() => void laadApparaten(), 2_500);
 }
 
-async function dim(a: Apparaat, helderheid: number) {
-  if (staat.bezig.has(a.id)) return;
-  const vorig = { aan: a.aan, helderheid: a.lamp?.helderheid ?? null };
-  a.aan = helderheid > 0;
-  if (a.lamp && helderheid > 0) a.lamp.helderheid = helderheid;
-  staat.bezig.add(a.id);
-  tekenTegels();
-  try {
-    await post(`/api/lamp/${encodeURIComponent(a.id)}`, helderheid > 0 ? { helderheid } : { aan: false });
-    verwacht(staat.verwacht, a.id, helderheid > 0, helderheid);
-  } catch (fout) {
-    console.error('Dimmen mislukt', fout);
-    meldFout(`${a.naam} reageert niet`);
-    a.aan = vorig.aan;
-    if (a.lamp) a.lamp.helderheid = vorig.helderheid;
+// Opdrachten per apparaat. Alleen je laatste wens telt: tik je uit terwijl een dimopdracht nog onderweg is of nog moet
+// vertrekken, dan wacht uit tot de vorige klaar is en wordt een oudere opdracht die nog niet weg was overgeslagen.
+// Zo kan een oude helderheid een lamp die je net uitzette nooit weer aanzetten: niet bij vegen, de pijltjes, de
+// snelstanden of Alle lampen uit.
+type Wens = { aan: boolean; helderheid?: number };
+/** Lampen die bij Alle lampen uit of bij Ongedaan maken niet reageerden. Lukt het later los, dan is die fout voorbij. */
+const nogTeDoen = { 'alles-uit': new Set<string>(), herstel: new Set<string>() };
+function alsnogGelukt(id: string, aan: boolean) {
+  const sleutel = aan ? 'herstel' : 'alles-uit';
+  if (nogTeDoen[sleutel].delete(id) && !nogTeDoen[sleutel].size) wisFout(sleutel);
+}
+type Rij = { laatste: number; open: number; keten: Promise<unknown>; bevestigd: { aan: boolean | null; helderheid: number | null } };
+const rijen = new Map<string, Rij>();
+/** Wanneer er per apparaat voor het laatst iets gevraagd is; blijft staan als de rij leeg is. */
+const laatstGevraagd = new Map<string, number>();
+let volgnummer = 0;
+
+/**
+ * Stuur één wens naar een lamp of schakelaar. `sinds` is wanneer het gebaar begon (vegen of pijltjes): kwam daarna al
+ * een andere opdracht voor dit apparaat, dan is dit gebaar achterhaald en gebeurt er niets.
+ * Geeft true (gelukt), false (mislukt) of null (ingehaald door een nieuwere opdracht).
+ */
+function bedien(a: Apparaat, wens: Wens, o: { sinds?: number; stil?: boolean } = {}): Promise<boolean | null> {
+  const id = a.id;
+  if (o.sinds != null && (laatstGevraagd.get(id) ?? -Infinity) > o.sinds) {
+    // Een nieuwere opdracht (bijv. Alle lampen uit) kwam na het begin van dit gebaar: niet sturen, wel de tegel
+    // terugzetten naar wat er nu gevraagd is.
+    tekenTegels();
+    return Promise.resolve(null);
   }
-  staat.bezig.delete(a.id);
+  wisFout(id);
+  laatstGevraagd.set(id, performance.now());
+  let rij = rijen.get(id);
+  if (!rij) {
+    rij = { laatste: 0, open: 0, keten: Promise.resolve(), bevestigd: { aan: a.aan, helderheid: a.lamp?.helderheid ?? null } };
+    rijen.set(id, rij);
+  }
+  const r = rij;
+  const mijn = ++volgnummer;
+  r.laatste = mijn;
+  r.open++;
+  // Meteen tonen; de volgende ronde van Home Assistant bevestigt het.
+  a.aan = wens.aan;
+  if (a.lamp && wens.aan && wens.helderheid != null) a.lamp.helderheid = wens.helderheid;
+  staat.bezig.add(id);
   tekenTegels();
-  herlaadNaBedienen();
+  const klaar = r.keten.then(async (): Promise<boolean | null> => {
+    if (r.laatste !== mijn) return null;
+    try {
+      if (wens.helderheid != null) await post(`/api/lamp/${encodeURIComponent(id)}`, wens.aan ? { helderheid: wens.helderheid } : { aan: false });
+      else await post(`/api/apparaat/${encodeURIComponent(id)}`, { aan: wens.aan });
+      r.bevestigd = { aan: wens.aan, helderheid: wens.aan && wens.helderheid != null ? wens.helderheid : r.bevestigd.helderheid };
+      verwacht(staat.verwacht, id, wens.aan, wens.aan ? wens.helderheid ?? null : null);
+      alsnogGelukt(id, wens.aan);
+      return true;
+    } catch (fout) {
+      console.error('Bedienen mislukt', fout);
+      if (!o.stil && r.laatste === mijn) meldFout(`${a.naam} reageert niet`, id, () => void bedien(vind(id) ?? a, wens));
+      if (r.laatste === mijn) {
+        // Terug naar wat het apparaat echt doet, maar alleen als je intussen niets nieuws vroeg.
+        const d = vind(id) ?? a;
+        d.aan = r.bevestigd.aan;
+        if (d.lamp) d.lamp.helderheid = r.bevestigd.helderheid;
+      }
+      return false;
+    }
+  });
+  r.keten = klaar.finally(() => {
+    if (--r.open > 0) return;
+    rijen.delete(id);
+    staat.bezig.delete(id);
+    tekenTegels();
+    herlaadNaBedienen();
+  });
+  return klaar;
+}
+
+function dim(a: Apparaat, helderheid: number, sinds?: number) {
+  return bedien(a, { aan: helderheid > 0, helderheid }, { sinds });
 }
 
 function tegel(a: Apparaat, extra: { plek?: string; bewerk?: Parameters<typeof maakTegel>[1]['bewerk'] } = {}) {
@@ -283,7 +519,7 @@ function tegel(a: Apparaat, extra: { plek?: string; bewerk?: Parameters<typeof m
     bezig: staat.bezig.has(a.id),
     gestart: staat.gestart.has(a.id),
     schakel: () => void schakel(nu()),
-    dim: a.soort === 'light' ? (n) => void dim(nu(), n) : undefined,
+    dim: a.soort === 'light' ? (n, sinds) => void dim(nu(), n, sinds) : undefined,
     details: () => (isLed(a.id) ? led.open() : openDetails(nu())),
     bewerk: extra.bewerk,
   });
@@ -370,6 +606,7 @@ function tekenVerbinding() {
 }
 
 function tekenVandaag() {
+  if (staat.scherm !== 'vandaag') return;
   tekenKop();
   tekenBriefing();
   tekenGarmin();
@@ -382,82 +619,177 @@ $('briefing-aanpassen').addEventListener('click', () => openInstellingen('onderd
 // ---------------------------------------------------------------------------------------------------------------
 // Huis
 
+/** Tijd van de laatst bekende stand, met de dag erbij als dat niet vandaag was. */
+function laatstBekend() {
+  const om = staat.apparatenBijgewerkt || (uitGeheugen() ? bewaard!.tijd : 0);
+  if (!om) return '';
+  const d = new Date(om);
+  const vandaag = d.toDateString() === new Date().toDateString();
+  return `${vandaag ? '' : `${d.toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', timeZone: 'Europe/Amsterdam' })} `}${uur(d.toISOString())}`;
+}
+const storingTekst = () => {
+  const om = laatstBekend();
+  // Twee regels: eerst wat er aan de hand is, daaronder van wanneer de stand is.
+  return `Je huis is even niet bereikbaar.\n${om ? `Stand van ${om}. ` : ''}Atlas blijft het proberen.`;
+};
+
+/** Een tv die onder twee namen gekoppeld is, krijgt één tegel. */
+function eenmalig() {
+  const getoond: Apparaat[] = [];
+  return (a: Apparaat) => {
+    if (!isTv(a)) return true;
+    if (getoond.some((b) => bijElkaar(a, b))) return false;
+    getoond.push(a);
+    return true;
+  };
+}
+
+/** Eén tegel zoals op Ruimtes: tik schakelt, vegen dimt en ••• opent het venster. Ook Apparaten gebruikt deze. */
+function kamerTegel(a: Apparaat) {
+  if (isTv(a)) return huisbord.kamerTv(a);
+  if (isLed(a.id)) return led.kaart();
+  const vak = tegel(a);
+  const meer = maak('button', 'huis-details', '•••');
+  meer.type = 'button';
+  meer.dataset.focus = 'details:' + a.id;
+  meer.setAttribute('aria-haspopup', 'dialog');
+  meer.setAttribute('aria-label', 'Details van ' + a.naam);
+  meer.title = a.lamp?.dimbaar ? 'Helderheid en instellingen' : 'Details en instellingen';
+  meer.addEventListener('click', () => openDetails(vind(a.id) ?? a));
+  vak.append(meer);
+  return vak;
+}
+
+/** Wat een tegel kan veranderen buiten de apparaten zelf. */
+const tegelSleutel = () => JSON.stringify([[...staat.bezig], [...staat.gestart], led.stand(), ledTegels(), huisbord.tvSleutel()]);
+
+/** Lege kaarten op de plek waar straks de ruimtes staan. */
+const ladendeRuimtes = () => [2, 1, 2, 1].map((n) => {
+  const sectie = maak('div', 'g-sectie g-ruimte huis-laden');
+  sectie.setAttribute('aria-hidden', 'true');
+  sectie.dataset.breedte = deelBreedte(n);
+  const tegels = maak('div', 'g-tegels');
+  tegels.append(...ladend(n));
+  sectie.append(maak('span', 'huis-laden-kop'), tegels);
+  return sectie;
+});
+
+/** De ruimtekaarten die er nu staan. Een kaart waarvan niets veranderde, blijft staan; zo reageert een tik meteen. */
+const ZONDER_RUIMTE = -1;
+const ruimteKaarten = new Map<number, { sleutel: string; kaart: HTMLElement }>();
+/** Alles wat aan de kaart van deze ruimte te zien is. */
+function ruimteSleutel(naam: string, dingen: Apparaat[]) {
+  const tvs = dingen.filter(isTv);
+  return JSON.stringify([
+    naam, dingen,
+    dingen.map((d) => [staat.bezig.has(d.id), staat.gestart.has(d.id)]),
+    dingen.some((d) => isLed(d.id)) ? [led.stand(), ledTegels(), [...staat.bezig].filter(isLed), [...staat.gestart].filter(isLed)] : 0,
+    tvs.length ? [huisbord.tvSleutel(), alleApparaten().filter((b) => tvs.some((a) => bijElkaar(a, b)))] : 0,
+  ]);
+}
+function maakRuimte(plek: number, naam: string, dingen: Apparaat[]) {
+  const sectie = maak('section', 'g-sectie g-ruimte');
+  sectie.setAttribute('aria-label', naam);
+  const kop = maak('div', 'g-sectie-kop');
+  const lampenHier = dingen.filter((d) => d.soort === 'light');
+  const aanHier = lampenHier.filter((d) => d.aan && d.bereikbaar).length;
+  if (plek !== ZONDER_RUIMTE) sectie.dataset.aan = String(aanHier > 0);
+  const uitval = lampenHier.filter((d) => !d.bereikbaar).length;
+  const label = [aanHier ? `${aanHier} ${aanHier === 1 ? 'lamp' : 'lampen'} aan` : '', uitval ? `${uitval} niet bereikbaar` : ''].filter(Boolean).join(' · ');
+  const titel = maak('h2', undefined, naam);
+  titel.title = naam;
+  // De stand staat al op de tegels; in de kop alleen wat eruit springt.
+  const tekstInKop = plek === ZONDER_RUIMTE ? (dingen.length === 1 ? '1 apparaat' : dingen.length + ' apparaten') : label;
+  kop.append(titel, ...(tekstInKop ? [maak('span', 'g-klein', tekstInKop)] : []));
+  const tegels = maak('div', 'g-tegels');
+  tegels.append(...dingen.map(kamerTegel));
+  sectie.dataset.breedte = deelBreedte(dingen.length);
+  sectie.append(kop, tegels);
+  return sectie;
+}
+function ruimteKaart(plek: number, naam: string, dingen: Apparaat[]) {
+  const sleutel = ruimteSleutel(naam, dingen);
+  const oud = ruimteKaarten.get(plek);
+  if (oud?.sleutel === sleutel) return oud.kaart;
+  const kaart = maakRuimte(plek, naam, dingen);
+  ruimteKaarten.set(plek, { sleutel, kaart });
+  return kaart;
+}
+
 function tekenHuis() {
   if(staat.scherm==='huis')huisbord.haalAfstand();
   huisbord.werkTvBij();
   if (dimtNu() || schuiftNu()) return;
-  const ruimtes = staat.ruimtes;
+  if (staat.scherm === 'huis' && staat.huisWeergave === 'apparaten') apparaten.teken();
+  const ruimtes = ruimtesNu();
+  const fout = staat.apparatenFout;
+  $('scherm-huis').dataset.storing = String(fout);
   const lampen = alleApparaten().filter((a) => a.soort === 'light');
-  const aan = lampen.filter((l) => l.aan);
+  const aan = lampen.filter((l) => l.aan && l.bereikbaar);
+  const offline = lampen.filter((l) => !l.bereikbaar).length;
+  $('huis-herstel').hidden = !fout;
+  $('huis-herstel').parentElement!.classList.toggle('huis-storing', fout);
   const plekken = [...new Set(aan.map((l) => plekVan(l.id)).filter((p): p is string => !!p))];
-  const lijst = (namen: string[]) => (namen.length < 2 ? namen.join('') : `${namen.slice(0, -1).join(', ')} en ${namen.at(-1)}`);
+  const locaties = plekken.length > 2 ? `${plekken.length} ruimtes` : plekken.join(' en ');
+  const lampenAan = aan.length === 0 ? 'Alle lampen zijn uit' : `${aan.length} ${aan.length === 1 ? 'lamp' : 'lampen'} aan`;
   tekst(
     $('lampen-aan'),
-    !ruimtes ? (staat.apparatenFout ? 'Home Assistant is even niet bereikbaar.' : 'Huis laden…')
-      : aan.length === 0 ? 'Alle lampen zijn uit.'
-      : `${aan.length} ${aan.length === 1 ? 'lamp' : 'lampen'} aan${plekken.length ? ` in ${lijst(plekken)}` : ''}.`,
+    fout ? storingTekst()
+      : !ruimtes ? 'Huis laden…'
+      : uitGeheugen() ? 'Huis bijwerken…'
+      : !lampen.length ? 'Geen lampen gekoppeld.'
+      : offline ? `${lampenAan} · ${offline} ${offline === 1 ? 'lamp' : 'lampen'} niet bereikbaar`
+      : `${lampenAan}.`,
   );
-  $('alles-uit').hidden = aan.length === 0;
+  const plaats = $('lampen-plekken');
+  tekst(plaats, aan.length && locaties && !fout && !uitGeheugen() ? locaties : '');
+  $('alles-uit').hidden = aan.length === 0 || fout;
 
   tekenLed();
   const ledHier = ledKamer();
   const ledLijst = ledHier ? ledTegels().filter(a=>a.id==='ledpaneel.aan') : [];
-  const sleutel = JSON.stringify([ruimtes, staat.overig, [...staat.bezig], [...staat.gestart], ledLijst,led.stand(), huisbord.tvSleutel()]);
+  const sleutel = JSON.stringify([ruimtes, fout, overigNu(), ledLijst, tegelSleutel()]);
   const vak = $('ruimtes');
   if (vak.dataset.sleutel === sleutel) return;
   vak.dataset.sleutel = sleutel;
 
-  const scenes = alleApparaten().filter(isScene);
-  $('scenes-sectie').hidden = scenes.length === 0;
-  vervangMetFocus($('scenes'), ...scenes.map((s) => tegel(s)));
+  const scenes = alleApparaten().filter(isScene).sort((a, b) => a.naam.localeCompare(b.naam, 'nl'));
+  const laden = !ruimtes && !fout;
+  $('scenes-sectie').hidden = scenes.length === 0 && !laden;
+  const sceneVak = $('scenes');
+  const sceneSleutel = laden ? 'laden' : JSON.stringify(scenes.map((s) => [s, staat.bezig.has(s.id), staat.gestart.has(s.id)]));
+  if (sceneVak.dataset.sleutel !== sceneSleutel) {
+    sceneVak.dataset.sleutel = sceneSleutel;
+    if (!laden || !alleenLadend(sceneVak)) vervangMetFocus(sceneVak, ...(laden ? ladend(3) : scenes.map((s) => tegel(s))));
+  }
 
   if (!ruimtes) {
-    vak.replaceChildren(...(staat.apparatenFout ? [] : [maak('div', 'g-tegels', undefined)]));
-    if (!staat.apparatenFout) vak.firstElementChild?.append(...ladend(6));
+    if (!laden || !alleenLadend(vak)) vak.replaceChildren(...(laden ? ladendeRuimtes() : []));
     return;
   }
   const secties: HTMLElement[] = [];
-  const getoond:Apparaat[]=[];
-  function uniek(a:Apparaat){
-    if(!isTv(a))return true;
-    if(getoond.some(b=>bijElkaar(a,b)))return false;
-    getoond.push(a);return true;
-  }
-  const kamerTegel=(a:Apparaat)=>isTv(a)?huisbord.kamerTv(a):isLed(a.id)?led.kaart():tegel(a);
-  for (const r of ruimtes) {
+  const uniek = eenmalig();
+  for (const [i, r] of ruimtes.entries()) {
     // Huis is alles per kamer: het ledpaneel staat in de kamer waar het in Home Assistant hangt.
     const dingen = [...hoofdApparaten(r.apparaten.filter(hoortInHuis)).filter(uniek), ...(r === ledHier ? ledLijst : [])];
     if (!dingen.length) continue;
-    const sectie = maak('section', 'g-sectie g-ruimte');
-    sectie.setAttribute('aria-label', r.naam);
-    const kop = maak('div', 'g-sectie-kop');
-    const lampenHier = dingen.filter((d) => d.soort === 'light');
-    const aanHier = lampenHier.filter((d) => d.aan).length;
-    kop.append(maak('h2', undefined, r.naam), maak('span', 'g-klein', lampenHier.length ? (aanHier ? `${aanHier} van ${lampenHier.length} aan` : 'Alles uit') : ''));
-    const tegels = maak('div', 'g-tegels');
-    tegels.append(...dingen.map(kamerTegel));
-    sectie.append(kop, tegels);
-    secties.push(sectie);
+    secties.push(ruimteKaart(i, r.naam, dingen));
   }
-  const overig = hoofdApparaten(staat.overig.filter(hoortInHuis)).filter(uniek);
+  const overig = hoofdApparaten(overigNu().filter(hoortInHuis)).filter(uniek);
   if (overig.length) {
-    const details = maak('details', 'g-sectie g-overig');
-    const kop = maak('summary', undefined, `Zonder ruimte (${overig.length})`);
-    const tegels = maak('div', 'g-tegels');
-    tegels.append(...overig.map(kamerTegel));
-    details.append(kop, tegels);
-    secties.push(details);
+    secties.push(ruimteKaart(ZONDER_RUIMTE, 'Zonder ruimte', overig));
   }
-  // Een open "Zonder ruimte" blijft open bij het verversen.
-  const wasOpen = vak.querySelector<HTMLDetailsElement>('.g-overig')?.open;
+  vulLaatsteRij(secties);
+  if (!secties.length && !ledTegels().length) {
+    secties.push(maak('p', 'g-klein', 'Geen apparaten in ruimtes. Bekijk Apparaten voor alles wat gekoppeld is.'));
+  }
   vervangMetFocus(vak, ...secties);
-  const nieuw = vak.querySelector<HTMLDetailsElement>('.g-overig');
-  if (nieuw && wasOpen) nieuw.open = true;
 }
 
 function tekenLed() {
   // Hangt het paneel in een kamer, dan staan de tegels daar; dit losse blok is alleen voor een paneel zonder kamer.
-  const tegels = ledKamer() ? [] : ledTegels();
+  // Zonder ruimtes is die kamer nog niet bekend: dan wacht het blok, zodat het niet los in beeld springt.
+  const tegels = ledKamer() || !ruimtesNu() ? [] : ledTegels();
   const sectie = $('led-sectie');
   sectie.hidden = !tegels.length;
   if (!tegels.length) return;
@@ -470,75 +802,189 @@ function tekenLed() {
 }
 
 
-$('alles-uit').addEventListener('click', async () => {
-  const aan = alleApparaten().filter((a) => a.soort === 'light' && a.aan && a.bereikbaar);
-  if (!aan.length) return;
-  for (const l of aan) l.aan = false;
-  tekenTegels();
-  const mislukt: Apparaat[] = [];
-  await Promise.all(aan.map((l) => post(`/api/apparaat/${encodeURIComponent(l.id)}`, { aan: false }).catch(() => mislukt.push(l))));
-  if (mislukt.length) meldFout(`${mislukt.length} ${mislukt.length === 1 ? 'lamp reageerde' : 'lampen reageerden'} niet`);
-  const gelukt = aan.filter((l) => !mislukt.includes(l));
-  for (const l of gelukt) verwacht(staat.verwacht, l.id, false);
-  if (gelukt.length) {
-    toonActie(`${gelukt.length} ${gelukt.length === 1 ? 'lamp' : 'lampen'} uit`, 'Ongedaan maken', async () => {
-      await Promise.all(gelukt.map((l) => post(`/api/apparaat/${encodeURIComponent(l.id)}`, { aan: true }).then(() => verwacht(staat.verwacht, l.id, true), () => staat.verwacht.delete(l.id))));
-      herlaadNaBedienen();
-    });
-  }
-  setTimeout(() => { void laadApparaten(); void laadHuis(); }, 700);
+$('huis-herstel').addEventListener('click', async () => {
+  const knop = $<HTMLButtonElement>('huis-herstel');
+  // Niet uitzetten: dan raakt de knop de focus kwijt terwijl Atlas het probeert.
+  if (knop.getAttribute('aria-busy') === 'true') return;
+  knop.setAttribute('aria-busy', 'true');
+  const vanHier = document.activeElement === knop;
+  tekst(knop, 'Verbinden…');
+  await laadApparaten();
+  tekst(knop, 'Opnieuw proberen');
+  knop.removeAttribute('aria-busy');
+  if (vanHier && knop.hidden) lichtstand().focus({ preventScroll: true });
 });
+
+/** Waar de focus heen gaat als de knop waar je op drukte verdwijnt: de regel met hoeveel lampen er aan zijn. */
+function lichtstand() {
+  const doel = $('lampen-aan');
+  doel.tabIndex = -1;
+  return doel;
+}
+
+/** "Woonkamer", "Woonkamer en Bureau", "Woonkamer, Bureau en 2 andere". */
+function lampNamen(lampen: Pick<Apparaat, 'naam'>[]) {
+  const namen = lampen.map((l) => l.naam);
+  if (namen.length <= 2) return namen.join(' en ');
+  if (namen.length === 3) return `${namen[0]}, ${namen[1]} en ${namen[2]}`;
+  return `${namen[0]}, ${namen[1]} en ${namen.length - 2} andere`;
+}
+
+$('alles-uit').addEventListener('click', () => void allesUit());
+
+/** Zet alle lampen uit, of bij Opnieuw alleen de lampen die de vorige keer niet reageerden. */
+async function allesUit(alleen?: string[]) {
+  // Ook lampen die nog aan het dimmen zijn: uit is de nieuwste wens en wint van een dimopdracht die nog loopt.
+  const aan = alleApparaten().filter((a) => a.soort === 'light' && a.aan && a.bereikbaar && (!alleen || alleen.includes(a.id)));
+  if (!aan.length) return;
+  wisFout('alles-uit');
+  wisFout('herstel');
+  const knop = $('alles-uit');
+  const hadFocus = document.activeElement === knop;
+  // De knop verdwijnt zo meteen; zet de focus eerst op de regel erboven, anders valt hij naar het begin van de pagina.
+  if (hadFocus) lichtstand().focus({ preventScroll: true });
+  const uitkomst = await Promise.all(aan.map((l) => bedien(l, { aan: false }, { stil: true })));
+  const mislukt = aan.filter((_, i) => uitkomst[i] === false);
+  const gelukt = aan.filter((_, i) => uitkomst[i] === true);
+  if (mislukt.length) {
+    const ids = mislukt.map((l) => l.id);
+    nogTeDoen['alles-uit'] = new Set(ids);
+    meldFout(`${lampNamen(mislukt)} ${mislukt.length === 1 ? 'reageerde' : 'reageerden'} niet`, 'alles-uit', () => void allesUit(ids));
+  }
+  // Niets gelukt: de knop staat er nog, dus daar hoort de focus weer.
+  if (hadFocus && !gelukt.length && !knop.hidden && (document.activeElement === $('lampen-aan') || document.activeElement === document.body)) knop.focus({ preventScroll: true });
+  if (gelukt.length) {
+    const nogDaar = document.activeElement === $('lampen-aan') || document.activeElement === document.body;
+    async function herstelLampen(lampen: Apparaat[]) {
+      wisFout('herstel');
+      wisFout('alles-uit');
+      const herstel = await Promise.all(lampen.map((l) => bedien(vind(l.id) ?? l, { aan: true }, { stil: true })));
+      const fouten = lampen.filter((_, i) => herstel[i] === false);
+      nogTeDoen.herstel = new Set(fouten.map((l) => l.id));
+      if (fouten.length) meldFout(`Herstellen mislukt bij ${lampNamen(fouten)}`, 'herstel', () => void herstelLampen(fouten));
+    }
+    toonActie(`${gelukt.length} ${gelukt.length === 1 ? 'lamp' : 'lampen'} uit`, 'Ongedaan maken', () => void herstelLampen(gelukt), { focus: hadFocus && nogDaar, terug: () => (knop.hidden ? lichtstand() : knop) });
+  }
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 // Details van een tegel: helderheid, eigen naam en vastzetten
 
 const detailsVenster = $<HTMLDialogElement>('tegel-venster');
-function schakelaar(label: string, aan: boolean, wissel: (aan: boolean) => void) {
-  const k = maak('button', 'schakelaar');
-  k.type = 'button';
-  k.setAttribute('role', 'switch');
-  k.setAttribute('aria-checked', String(aan));
-  k.setAttribute('aria-label', label);
-  k.addEventListener('click', () => {
-    aan = !aan;
-    k.setAttribute('aria-checked', String(aan));
-    wissel(aan);
+/** Werkt de bediening in het open venster bij als de stand verandert. */
+let detailsBij: (() => void) | null = null;
+
+/** Een schakelaar over de hele rij, zodat je overal op de rij kunt tikken. */
+function schakelRij(label: string, wissel: (aan: boolean) => void, warm = false) {
+  const rij = maak('button', 'huis-schakelrij' + (warm ? ' warm' : ''));
+  rij.type = 'button';
+  rij.setAttribute('role', 'switch');
+  const waarde = maak('span', 'huis-schakelrij-waarde');
+  waarde.setAttribute('aria-hidden', 'true');
+  const spoor = maak('span', 'huis-spoor');
+  spoor.setAttribute('aria-hidden', 'true');
+  rij.append(maak('span', 'huis-schakelrij-label', label), waarde, spoor);
+  const zet = (aan: boolean, bezig = false) => {
+    rij.setAttribute('aria-checked', String(aan));
+    rij.setAttribute('aria-busy', String(bezig));
+    tekst(waarde, aan ? 'Aan' : 'Uit');
+  };
+  rij.addEventListener('click', () => {
+    if (rij.getAttribute('aria-busy') !== 'true') wissel(rij.getAttribute('aria-checked') !== 'true');
   });
-  return k;
+  return { rij, zet };
+}
+const SOORTNAAM: Record<string, string> = { light: 'Lamp', media_player: 'Speaker', cover: 'Rolluik', fan: 'Ventilator' };
+
+/** Aan/uit, snelstanden en schuiven voor één apparaat. Tekent alleen opnieuw als er iets veranderd is. */
+function maakBediening(a: Apparaat, na: (nu: Apparaat) => void) {
+  const vak = maak('div', 'huis-bediening');
+  const nu = () => vind(a.id) ?? a;
+  let vorige = '';
+  let schakelaar: ReturnType<typeof schakelRij> | undefined;
+  let later: ReturnType<typeof setTimeout> | undefined;
+  function teken() {
+    const d: Apparaat & { media?: Parameters<typeof mediaBediening>[0]['media'] } = nu();
+    na(d);
+    const bezig = staat.bezig.has(d.id);
+    schakelaar?.zet(!!d.aan, bezig);
+    if (schakelaar) schakelaar.rij.disabled = !d.bereikbaar;
+    const sleutel = JSON.stringify([d.aan, d.bereikbaar, d.lamp, d.media, staat.bezig.has(d.id)]);
+    if (sleutel === vorige) return;
+    if (schuiftNu() || mediaBezig() || vak.querySelector(':is(button, input):active, select:focus')) {
+      // Niet onder je vinger wisselen; straks nog eens.
+      clearTimeout(later);
+      later = setTimeout(() => detailsVenster.open && vak.isConnected && teken(), 400);
+      return;
+    }
+    vorige = sleutel;
+    const delen: HTMLElement[] = [];
+    if (d.bediening === 'start') {
+      const start = maak('button', 'knop', bezig ? 'Starten…' : 'Nu starten');
+      start.type = 'button';
+      start.dataset.focus = 'start';
+      start.disabled = !d.bereikbaar;
+      start.addEventListener('click', () => void schakel(nu()));
+      delen.push(start);
+    } else if (d.bediening) {
+      // Warm betekent in Atlas altijd: hier brandt licht.
+      schakelaar ??= schakelRij(SOORTNAAM[d.soort] ?? 'Schakelaar', () => void schakel(nu()), d.soort === 'light');
+      const { rij, zet } = schakelaar;
+      rij.dataset.focus = 'schakel';
+      rij.disabled = !d.bereikbaar;
+      zet(!!d.aan, bezig);
+      delen.push(rij);
+    }
+    if (d.soort === 'light') {
+      const schuiven = lampSchuiven(d, (w) => dim(nu(), w), herlaadNaBedienen);
+      if (schuiven) {
+        const snel = maak('div', 'huis-snel');
+        snel.setAttribute('role', 'group');
+        snel.setAttribute('aria-label', 'Helderheid kiezen');
+        for (const n of [25, 50, 100]) {
+          const k = maak('button', undefined, `${n}%`);
+          k.type = 'button';
+          k.dataset.focus = `snel:${n}`;
+          k.setAttribute('aria-pressed', String(!!d.aan && d.lamp?.helderheid === n));
+          k.addEventListener('click', () => void dim(nu(), n));
+          snel.append(k);
+        }
+        schuiven.firstElementChild!.after(snel);
+        delen.push(schuiven);
+      }
+    }
+    if (d.media) {
+      const media = mediaBediening({ ...d, media: d.media }, () => void laadApparaten(), false);
+      if (media) delen.push(media);
+    }
+    vervangMetFocus(vak, ...delen);
+  }
+  return { vak, teken };
 }
 
 function openDetails(a: Apparaat) {
   tekst($('tegel-titel'), a.naam);
   const plek = plekVan(a.id);
+  const melding = maak('p', 'g-klein huis-terugkoppeling');
+  melding.setAttribute('role', 'status');
+  melding.dataset.meldplek = '';
   const inhoud: HTMLElement[] = [];
   const kop = maak('div', 'g-details-kop');
   const bol = icoon(icoonVoor(a), 28);
   bol.classList.add('g-details-icoon');
   kop.dataset.soort = soortVan(a);
-  kop.dataset.aan = String(!!a.aan);
-  kop.append(bol, maak('p', 'g-klein', `${plek ? `${plek} · ` : ''}${staatTekst(a)}`));
-  inhoud.push(kop);
-
-  if (a.bediening && !isTv(a)) {
-    const rij = maak('div', 'lamp');
-    rij.append(maak('div', 'lamp-info', a.bediening === 'start' ? 'Starten' : 'Aan of uit'));
-    if (a.bediening === 'start') {
-      const start = maak('button', 'knop', 'Nu starten');
-      start.type = 'button';
-      start.addEventListener('click', () => void schakel(vind(a.id) ?? a));
-      rij.append(start);
-    } else {
-      const s = schakelaar(`${a.naam} aan`, !!a.aan, () => void schakel(vind(a.id) ?? a));
-      // Warm betekent in Atlas altijd: hier brandt licht.
-      if (a.soort === 'light') s.classList.add('warm');
-      rij.append(s);
-    }
-    inhoud.push(rij);
-  }
-  if (a.soort === 'light' && a.lamp) {
-    const schuiven = lampSchuiven({ ...a, lamp: a.lamp }, () => setTimeout(() => void laadApparaten(), 400));
-    if (schuiven) inhoud.push(schuiven);
-  }
+  const stand = maak('p', 'g-klein');
+  kop.append(bol, stand);
+  const bediening = maakBediening(a, (nu) => {
+    kop.dataset.aan = String(!!nu.aan);
+    tekst($('tegel-titel'), staat.inst?.namen[a.id] || nu.naam);
+    tekst(stand, `${plek ? `${plek} · ` : ''}${staatTekst(nu)}`);
+  });
+  bediening.teken();
+  detailsBij = bediening.teken;
+  const huis = staat.scherm === 'huis';
+  if (!huis) inhoud.push(kop);
+  if (!isTv(a)) inhoud.push(bediening.vak);
   if (a.soort === 'media_player') {
     const naarMedia = maak('button', 'knop zacht', 'Bedienen bij Media ›');
     naarMedia.type = 'button';
@@ -548,12 +994,22 @@ function openDetails(a: Apparaat) {
     });
     inhoud.push(naarMedia);
   }
-  const vast = maak('div', 'lamp');
-  vast.append(maak('div', 'lamp-info', 'Vastzetten op Vandaag'));
-  vast.append(schakelaar(`${a.naam} vastzetten op Vandaag`, huisbord.vast(a.id), (aan) => {
-    huisbord.zetVast(a.id, aan).catch(() => meldFout('Vastzetten mislukt'));
-  }));
-  inhoud.push(vast);
+  const pin = schakelRij('Vastzetten op Vandaag', async (aan) => {
+    const sleutel = 'vast:' + a.id;
+    wisFout(sleutel);
+    pin.zet(aan, true);
+    try {
+      await huisbord.zetVast(a.id, aan);
+      if (huisbord.vast(a.id) !== aan) throw new Error('Indeling niet opgeslagen');
+      if (melding.isConnected && !melding.children.length) tekst(melding, aan ? 'Toegevoegd aan Vandaag.' : 'Verwijderd van Vandaag.');
+    } catch {
+      meldFout(a.naam + (aan ? ' · Vastzetten' : ' · Losmaken') + ' mislukt', sleutel, () => pin.rij.click());
+    } finally {
+      pin.zet(huisbord.vast(a.id));
+    }
+  });
+  pin.zet(huisbord.vast(a.id));
+  inhoud.push(pin.rij);
 
   const naamRij = maak('form', 'g-naam-rij');
   const veld = maak('input', 'inst-veld');
@@ -562,28 +1018,76 @@ function openDetails(a: Apparaat) {
   veld.maxLength = 60;
   const label = maak('label', 'g-klein', 'Eigen naam');
   label.htmlFor = veld.id = 'tegel-naam';
-  const opslaan = maak('button', 'knop', 'Bewaren');
+  const opslaan = maak('button', 'knop', 'Opslaan');
   opslaan.type = 'submit';
+  const naamMelding = maak('p', 'g-klein huis-naam-melding');
+  naamMelding.setAttribute('role', 'status');
+  let beginNaam = veld.value;
+  let bewaart = false;
+  const controleerNaam = () => { opslaan.disabled = bewaart || veld.value.trim() === beginNaam; };
+  controleerNaam();
+  veld.addEventListener('input', () => {
+    tekst(naamMelding, '');
+    controleerNaam();
+  });
   naamRij.append(label, veld, opslaan);
+  if (huis) {
+    veld.setAttribute('aria-describedby', naamMelding.id = 'tegel-naam-melding');
+    naamRij.append(naamMelding);
+  }
   naamRij.addEventListener('submit', async (e) => {
     e.preventDefault();
-    await bewaarInst({ namen: { [a.id]: veld.value } });
+    if (opslaan.disabled) return;
+    wisFout('naam:' + a.id);
+    const hadFocus = naamRij.contains(document.activeElement);
+    bewaart = opslaan.disabled = true;
+    opslaan.setAttribute('aria-busy', 'true');
+    opslaan.textContent = 'Opslaan…';
+    const naam = veld.value.trim();
+    veld.readOnly = true;
+    const gelukt = await bewaarInst({ namen: { [a.id]: naam } }, false);
+    veld.readOnly = false;
+    opslaan.removeAttribute('aria-busy');
+    opslaan.textContent = 'Opslaan';
+    bewaart = false;
+    controleerNaam();
+    if (!gelukt) {
+      meldFout(`${a.naam} · Naam niet opgeslagen`, 'naam:' + a.id, () => naamRij.requestSubmit());
+      veld.focus();
+      return;
+    }
+    beginNaam = veld.value = naam;
+    controleerNaam();
+    if (huis && naamRij.isConnected && detailsVenster.open) {
+      if (naam) tekst($('tegel-titel'), naam);
+      tekst(naamMelding, naam ? '✓ Naam opgeslagen' : '✓ Oorspronkelijke naam hersteld');
+      if (hadFocus && (document.activeElement === document.body || document.activeElement === opslaan)) veld.focus({ preventScroll: true });
+    } else if (!huis && naamRij.isConnected && detailsVenster.open) detailsVenster.close();
     void laadApparaten();
     void laadHuis();
-    detailsVenster.close();
   });
-  inhoud.push(naamRij, maak('p', 'g-klein', 'Leeg laten zet de naam uit Home Assistant terug. Home Assistant zelf verandert niet.'));
+  inhoud.push(naamRij, maak('p', 'g-klein', 'Alleen in Atlas. Leeg laten voor de originele naam.'));
 
   $('tegel-inhoud').replaceChildren(...inhoud);
+  detailsVenster.querySelector('.huis-stand, .huis-terugkoppeling')?.remove();
+  if (huis) {
+    const rij = maak('div', 'huis-stand');
+    rij.append(kop, melding);
+    $('tegel-inhoud').before(rij);
+  } else $('tegel-inhoud').after(melding);
+  bewaakMelding(detailsVenster, melding, () => $('tegel-sluit'));
   if (!detailsVenster.open) detailsVenster.showModal();
+  volgVenster(detailsVenster);
 }
+wijsOpMeer($('tegel-inhoud'));
+detailsVenster.addEventListener('close', () => (detailsBij = null));
 $('tegel-sluit').addEventListener('click', () => detailsVenster.close());
 detailsVenster.addEventListener('click', (e) => e.target === detailsVenster && detailsVenster.close());
 
 // ---------------------------------------------------------------------------------------------------------------
 // Instellingen
 
-async function bewaarInst(deel: Partial<Instellingen>) {
+async function bewaarInst(deel: Partial<Instellingen>, meldGlobaal = true) {
   try {
     const antwoord = await fetch('/api/instellingen', {
       method: 'PUT',
@@ -594,7 +1098,7 @@ async function bewaarInst(deel: Partial<Instellingen>) {
     zetInst(await antwoord.json());
   } catch (fout) {
     console.error('Bewaren mislukt', fout);
-    meldFout('Bewaren lukte niet');
+    if (meldGlobaal) meldFout('Opslaan lukte niet. Probeer opnieuw.');
     return false;
   }
   return true;
@@ -603,7 +1107,7 @@ async function bewaarInst(deel: Partial<Instellingen>) {
 function zetInst(inst: Instellingen, eerste = false) {
   staat.inst = inst;
   if (eerste) {
-    const uitAdres = location.hash.slice(1);
+    const uitAdres = leesAdres();
     const voorkeur = inst.start?.[matchMedia('(max-width: 760px)').matches ? 'smal' : 'breed'];
     staat.scherm = isScherm(uitAdres) ? uitAdres : isScherm(voorkeur) ? voorkeur : 'vandaag';
   }
@@ -625,7 +1129,9 @@ async function laadInstellingen() {
 // ---------------------------------------------------------------------------------------------------------------
 // Gegevens ophalen
 
+let huisGehaald = 0;
 async function laadHuis() {
+  huisGehaald = Date.now();
   try {
     const antwoord = await fetch('/api/huis', { signal: AbortSignal.timeout(12_000) });
     if (!antwoord.ok) throw new Error(`Server gaf ${antwoord.status}`);
@@ -641,21 +1147,33 @@ async function laadHuis() {
 }
 
 async function laadApparaten() {
+  const verzoek = ++apparatenVerzoek;
+  const vroeg = huisStart.atlasApparaten;
+  delete huisStart.atlasApparaten;
   try {
-    const antwoord = await fetch('/api/apparaten', { signal: AbortSignal.timeout(12_000) });
+    const antwoord = vroeg ? await vroeg : await fetch('/api/apparaten', { signal: AbortSignal.timeout(12_000) });
+    if (verzoek !== apparatenVerzoek) return;
+    if (!antwoord) throw new Error('Geen verbinding');
     if (!antwoord.ok) throw new Error(`Server gaf ${antwoord.status}`);
     const data = (await antwoord.json()) as { ruimtes: Ruimte[]; overig: Apparaat[] };
+    if (verzoek !== apparatenVerzoek) return;
     // Wat net bediend wordt, houdt zijn nieuwe stand tot Home Assistant die bevestigt; anders springt een tegel terug.
     const bezig = new Map(alleApparaten().filter((a) => staat.bezig.has(a.id)).map((a) => [a.id, a]));
     const pas = (a: Apparaat) => bezig.get(a.id) ?? metVerwachting(a, staat.verwacht);
     staat.ruimtes = data.ruimtes.map((r) => ({ ...r, apparaten: r.apparaten.map(pas) }));
     staat.overig = data.overig.map(pas);
     staat.apparatenFout = false;
+    staat.apparatenBijgewerkt = Date.now();
+    onthoudStanden([...staat.ruimtes.flatMap((r) => r.apparaten), ...staat.overig]);
+    bewaarHuis(staat.ruimtes, staat.overig);
   } catch (fout) {
+    if (verzoek !== apparatenVerzoek) return;
     console.error('Apparaten laden mislukt', fout);
     staat.apparatenFout = true;
   }
+  editor?.apparatenBijgewerkt(staat.apparatenFout ? storingTekst() : '');
   tekenTegels();
+  return !staat.apparatenFout;
 }
 
 async function laadOverzicht() {
@@ -867,30 +1385,6 @@ async function laadApps() {
 type Melding = { volg: number; titel: string; tekst: string; beeld: string | null; pc: boolean; popup?: boolean; test?: boolean };
 let laatsteMelding: number | null = null;
 
-function toast(inhoud: HTMLElement[], duur: number) {
-  const vak = maak('div', 'gl toast g-toast');
-  const binnen = maak('div', 'gl-in');
-  binnen.append(...inhoud);
-  vak.append(binnen);
-  $('toasts').replaceChildren(vak);
-  const weg = () => {
-    vak.classList.add('weg');
-    setTimeout(() => vak.remove(), 220);
-  };
-  const timer = setTimeout(weg, duur);
-  return { weg: () => { clearTimeout(timer); weg(); } };
-}
-
-function toonActie(bericht: string, knopTekst: string, actie: () => void) {
-  const knop = maak('button', 'knop zacht', knopTekst);
-  knop.type = 'button';
-  const t = toast([maak('strong', 'g-toast-tekst', bericht), knop], 6000);
-  knop.addEventListener('click', () => {
-    t.weg();
-    actie();
-  });
-}
-
 function toonMelding(m: Melding, aantal = 1) {
   if (staat.inst?.meldingen.popup === false || (!m.test && (staat.inst?.meldingen.pauzeTot ?? 0) > Date.now())) return;
   const delen: HTMLElement[] = [];
@@ -937,27 +1431,70 @@ async function laadMeldingen() {
 // ---------------------------------------------------------------------------------------------------------------
 // Modules en sneltoetsen
 
-const apparaten = maakApparaten(() => void laadApparaten(), {
-  heeft: (lijst, id) => lijst === 'favorieten' ? huisbord.vast(id) : !!staat.inst?.[lijst].includes(id),
-  wissel: async (lijst, id) => {
-    if (lijst === 'favorieten') return huisbord.zetVast(id, !huisbord.vast(id));
-    if (!staat.inst) return;
-    const huidig = staat.inst[lijst];
-    await bewaarInst({ [lijst]: huidig.includes(id) ? huidig.filter((x) => x !== id) : [...huidig, id] });
+vulKolommen($('ruimtes'));
+vulKolommen($('apparaten-lijst'));
+const apparaten = maakApparaten({
+  data: () => {
+    const ruimtes = ruimtesNu();
+    return ruimtes && { ruimtes, overig: overigNu() };
+  },
+  sleutel: tegelSleutel,
+  storing: () => (staat.apparatenFout ? storingTekst() : ''),
+  opnieuw: laadApparaten,
+  tegels: (alle) => {
+    const uniek = eenmalig();
+    // Het ledpaneel heeft meerdere schakelaars, maar één tegel.
+    let paneel = false;
+    const heeftLed = ledAan() && !!led.stand()?.bron;
+    return alle
+      .filter((a) => {
+        if (!heeftLed || !isLedSchakelaar(a.id)) return uniek(a);
+        const eerste = !paneel;
+        paneel = true;
+        return eerste;
+      })
+      // Technische schakelaars achteraan, na de apparaten die je dagelijks gebruikt.
+      .sort((a, b) => Number(INSTELKNOP.test(`${a.id} ${a.naam}`)) - Number(INSTELKNOP.test(`${b.id} ${b.naam}`)))
+      .map((a) => (heeftLed && isLedSchakelaar(a.id) ? led.kaart() : isScene(a) ? tegel(a) : kamerTegel(a)));
   },
   hernoem: async (id, naam) => {
-    await bewaarInst({ namen: { [id]: naam } });
-    void laadApparaten();
+    const gelukt = await bewaarInst({ namen: { [id]: naam } }, false);
+    if (gelukt) void laadApparaten();
+    return gelukt;
   },
+  eigenNaam: (id) => staat.inst?.namen[id] ?? '',
 });
 const cameraScherm = maakCameras();
 const inventaris=()=>alleApparaten().map(a=>({...a,plek:plekVan(a.id)}));
-const editor=maakRegels($('huis-regels'),inventaris,herlaadNaBedienen);
+let editor: ReturnType<typeof import('./regeleditor').maakRegels> | undefined;
+async function toonRegels() {
+  const vak = $('huis-regels');
+  if (!editor) {
+    try {
+      const { maakRegels } = await import('./regeleditor');
+      editor ??= maakRegels(vak, inventaris, herlaadNaBedienen, startScene, laadApparaten);
+    } catch {
+      // Hetzelfde storingsvak als bij een onbereikbaar huis. Een mislukte download komt pas na vernieuwen opnieuw.
+      const opnieuw = maak('button', 'g-pil g-mat', 'Opnieuw proberen');
+      opnieuw.type = 'button';
+      opnieuw.onclick = () => location.reload();
+      const fout = maak('div', 'huis-storing');
+      const zin = maak('p', '', 'Regels laden is mislukt.\nControleer de verbinding en probeer opnieuw.');
+      zin.setAttribute('role', 'status');
+      fout.append(zin, opnieuw);
+      vak.replaceChildren(fout);
+      return;
+    }
+  }
+  const laden = editor.toon();
+  editor.apparatenBijgewerkt(staat.apparatenFout ? storingTekst() : '');
+  await laden;
+}
 const huisbord=maakHuisbord($('huis-bord'),{
   ledKaart:led.kaart, ledStand:led.stand,
   apparaten:inventaris, huis:()=>staat.huis, garmin:()=>staat.inst?.blokken.garmin===false?null:staat.garmin,
   storing:()=>staat.apparatenFout, details:a=>isLed(a.id)?led.open():openDetails(vind(a.id)??a),
-  schakel:a=>schakel(vind(a.id)??a), dim:(a,n)=>dim(vind(a.id)??a,n),
+  schakel:a=>schakel(vind(a.id)??a), dim:(a,n,sinds)=>dim(vind(a.id)??a,n,sinds),
   bezig:staat.bezig, gestart:staat.gestart, kamerUpdate:tekenHuis, openTv, ververs:herlaadNaBedienen,
   regels:()=>kiesScherm('huis',{weergave:'regels'}),
   favorieten:()=>staat.inst?.favorieten??[],
@@ -1018,33 +1555,48 @@ document.addEventListener('keydown', (e) => {
 // ---------------------------------------------------------------------------------------------------------------
 // Start
 
-instellingen({ google: () => void laadOverzicht(), opgeslagen: (inst) => zetInst(inst) });
-const vooraf = location.hash.slice(1);
+// Het tandwiel is groot en pas na een tik nodig: het komt in een eigen bestand, net als de bediening van tv, led en regels.
+let tandwielModule: Promise<typeof import('./instellingen')> | undefined;
+function laadTandwiel() {
+  return tandwielModule ??= import('./instellingen').then((module) => {
+    module.instellingen({ google: () => void laadOverzicht(), opgeslagen: (inst) => zetInst(inst) });
+    return module;
+  }, (fout) => {
+    tandwielModule = undefined;
+    throw fout;
+  });
+}
+function openInstellingen(tab?: string) {
+  void openNaLaden('Instellingen', laadTandwiel, (module) => module.openInstellingen(tab));
+}
+$('tandwiel').addEventListener('click', () => openInstellingen());
+document.getElementById('meldingen-knop')?.addEventListener('click', () => openInstellingen('meldingen'));
+const vooraf = leesAdres();
 if (isScherm(vooraf)) staat.scherm = vooraf;
 tekenLucht(app, true);
 pasToe();
-void laadInstellingen();
-void laadHuis();
-void laadApparaten();
-void laadOverzicht();
-void laadVertrek();
-void laadGarmin();
+const huisStart = window as Window & { atlasApparaten?: Promise<Response | null> };
+let apparatenVerzoek = 0;
+const eersteWeergave = Promise.allSettled([laadInstellingen(), laadHuis(), laadApparaten()]);
 void laadMeldingen();
 void kijkVersie();
 void led.laad();
 
+window.addEventListener('online', () => { if (staat.scherm === 'huis') void laadApparaten(); });
+
 const zichtbaar = () => document.visibilityState === 'visible';
-setInterval(() => zichtbaar() && void laadHuis(), 5_000);
+// Op Huis staat niets uit /api/huis dat snel verandert (dat zijn weer en camera's), dus daar rustiger.
+setInterval(() => {
+  if (!zichtbaar() || (staat.scherm === 'huis' && Date.now() - huisGehaald < 30_000)) return;
+  void laadHuis();
+}, 5_000);
 setInterval(() => zichtbaar() && (staat.scherm === 'vandaag' || staat.scherm === 'huis') && void laadApparaten(), 5_000);
-setInterval(() => zichtbaar() && staat.scherm === 'huis' && staat.huisWeergave === 'apparaten' && apparaten.laad(), 5_000);
 setInterval(() => zichtbaar() && staat.scherm === 'cameras' && cameraScherm.ververs(), 5_000);
 setInterval(() => zichtbaar() && staat.scherm === 'cameras' && cameraScherm.laadOpnames(), 30_000);
 setInterval(() => zichtbaar() && staat.scherm === 'cameras' && void laadTijdlijn(), 60_000);
 setInterval(() => zichtbaar() && staat.scherm === 'media' && staat.inst?.blokken.media !== false && void mediaBlok.laad(), 5_000);
 setInterval(() => zichtbaar() && staat.scherm === 'media' && void laadApps(), 30_000);
-setInterval(() => zichtbaar() && void laadOverzicht(), 60_000);
-setInterval(() => zichtbaar() && void laadVertrek(), 120_000);
-setInterval(() => zichtbaar() && void laadGarmin(), 60_000);
+setInterval(() => vandaagGegevens(), 5_000);
 setInterval(()=>{
   if(zichtbaar()&&ledAan()&&led.stand()?.modus==='darts'&&['huis','vandaag'].includes(staat.scherm))void led.laad();
 },3000);
@@ -1064,3 +1616,5 @@ setInterval(() => {
 }, 60_000);
 // Als app op de telefoon: de schil bewaren voor snel openen. Werkt alleen via https (Tailscale) of localhost.
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('/sw.js').catch(() => {});
+// De bediening achter een tik staat in eigen bestanden; die komen na de eerste weergave, als de browser rust heeft.
+laadVooruit(eersteWeergave, () => import('./huistv'), () => import('./ledvenster'), () => import('./tv'), () => import('./regeleditor'), laadTandwiel);

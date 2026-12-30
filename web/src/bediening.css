@@ -36,13 +36,37 @@ dialog.hb.tv-scherm {
   width: min(460px, 94vw);
   max-width: 100%;
   max-height: 90dvh;
-  overflow: auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
   padding: 0;
   margin: auto;
   border: 1px solid #ffffff24;
   border-radius: 26px;
   box-shadow: 0 20px 80px #0005;
+}
+dialog.hb.tv-scherm[open] {
+  display: flex;
+  flex-direction: column;
+}
+.tv-scherm .hb-body {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+.tv-scherm .hb-body > header {
+  flex-shrink: 0;
+}
+.tv-scherm .tv-inhoud {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 5px;
+  margin: -5px;
+  padding: 5px;
+}
+.tv-scherm .tv-inhoud > * {
+  flex-shrink: 0;
 }
 .tv-scherm::backdrop {
   background: #070d18a3;
@@ -58,7 +82,6 @@ dialog.hb.tv-scherm {
 .hb-tv .hb-body {
   padding: 18px;
   gap: 14px;
-  justify-content: center;
   background:
     radial-gradient(ellipse at 4% 0%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 72%),
     linear-gradient(145deg, #192332, #0e111a);
@@ -68,6 +91,8 @@ dialog.hb.tv-scherm {
   gap: 4px;
 }
 .hb-tv .hb-body .hb-naam {
+  min-width: 0;
+  margin: 0;
   font-size: 1.04rem;
   flex: 1;
   letter-spacing: -0.02em;
@@ -77,6 +102,9 @@ dialog.hb.tv-scherm {
 }
 .hb-tv .hb-body .hb-acties {
   gap: 5px;
+}
+.hb-tv .hb-body .tv-terug {
+  order: 1;
 }
 .hb-tv .hb-body :is(button, select) {
   min-height: 44px;
@@ -315,8 +343,23 @@ dialog.hb.tv-scherm {
   width: 16px;
   fill: currentColor;
 }
-.hb-tv .hb-melding {
-  color: #ffe0a6;
+.tv-scherm-melding {
+  flex: none;
+  margin: 0;
+  padding: 10px 16px;
+  border-top: 1px solid #91bee95c;
+  background: #192332;
+  color: var(--tv-tekst);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.tv-scherm-melding:empty {
+  display: none;
+}
+.tv-scherm-melding[data-fout='true'] {
+  border-color: #dc9a9d8c;
+  background: #52323a;
+  color: #fff3ef;
 }
 .hb-tv .hb-body[data-staat='offline'] {
   background: var(--tv-knop);
@@ -335,16 +378,16 @@ dialog.hb.tv-scherm {
   }
   .tv-scherm .hb-body .hb-rij {
     display: grid;
-    grid-template-columns: 44px 1fr;
+    grid-template-columns: minmax(0, 1fr) 44px;
     column-gap: 12px;
+    row-gap: 8px;
   }
-  .tv-scherm .hb-body .hb-naam {
-    min-width: 0;
+  .tv-scherm .hb-body .tv-terug {
+    order: 0;
   }
   .tv-scherm .hb-body .hb-acties {
     grid-column: 1 / -1;
-    justify-content: center;
-    gap: 18px;
+    gap: 8px;
   }
   .hb-tv .hb-body .hb-snel {
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -510,6 +553,9 @@ dialog.hb.tv-scherm {
 .g-led-inhoud .g-led-teller-vak {
   gap: 4px;
 }
+.g-led-inhoud .g-led-score-kant {
+  display: none;
+}
 .g-led-inhoud .g-led-getal {
   font-size: clamp(20px, 5vw, 27px);
 }
@@ -558,12 +604,30 @@ dialog.hb.tv-scherm {
   color: #141824;
   box-shadow: 0 3px 9px #0002;
 }
-.g-app .tv-dialog .tv-toets[data-app='vuur'] {
-  --appkleur: #ff8f35;
+/* Snelkoppelingen: dezelfde app-pictogrammen als in het tv-venster, iets kleiner. */
+.g-app .tv-snelkoppelingen .tv-rij {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(68px, 100%), 1fr));
+  gap: 8px 4px;
 }
-.g-app .tv-dialog .tv-toets[data-app='jellyfin'] {
-  --appkleur: #8a95ff;
+.g-app .tv-snelkoppelingen .tv-toets.tv-app {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: auto;
+  padding: 4px 0;
+  border-color: transparent;
+  border-radius: 14px;
+  background: none;
+  font-weight: 500;
+  overflow-wrap: anywhere;
 }
+.g-app .tv-snelkoppelingen .tv-toets.tv-app:hover { background: var(--vlak-2); }
+.g-app .tv-snelkoppelingen .tv-app-icoon { width: 52px; height: 42px; }
+.g-app .tv-snelkoppelingen .tv-app-icoon .hb-svg { width: 23px; height: 23px; color: #fff; fill: currentColor; stroke-width: 1; }
+.g-app .tv-snelkoppelingen [data-app='jellyfin'] .tv-app-icoon .hb-svg { fill: none; color: #a8b7ff; stroke-width: 2.1; }
 
 .g-app .tv-dialog .tv-pad {
   touch-action: none;
@@ -578,6 +642,20 @@ dialog.hb.tv-scherm {
 @media (max-width: 370px) {
   .g-led-inhoud .g-led-score-rij {
     flex-direction: column;
+    align-items: stretch;
+  }
+  .g-led-inhoud .g-led-teller-vak {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(2.4em, auto) auto;
+    gap: 6px;
+  }
+  .g-led-inhoud .g-led-score-kant {
+    display: block;
+    font-weight: 600;
+    font-size: 0.875rem;
+  }
+  .g-led-inhoud .g-led-teller-vak button {
+    border: 1px solid color-mix(in srgb, var(--g-tekst-2) 68%, transparent);
   }
   .g-led-inhoud .g-led-streep {
     display: none;
@@ -587,7 +665,7 @@ dialog.hb.tv-scherm {
     gap: 2px;
   }
   .g-led-inhoud .g-led-kleur {
-    width: 42px;
+    width: 44px;
     height: 44px;
   }
 }
@@ -599,3 +677,83 @@ dialog.hb.tv-scherm {
 .minder-beweging .g-led-voorbeeld span {
   animation: none !important;
 }
+
+/* Ruimte voor titels en duidelijke bediening op smalle schermen. */
+.hb-tv .hb-body .tv-afstand-knop { background: #355275; box-shadow: inset 0 0 0 1px #91bee9; }
+.hb-tv .hb-body .tv-power-knop { background: #52323a; box-shadow: inset 0 0 0 1px #dc9a9d; }
+.tv-volume-titel { flex-basis: 100%; padding: 8px 12px 0; color: var(--tv-zacht); font-size: .8125rem; font-weight: 600; }
+.g-led-statusrij { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.g-led-statusrij .g-led-staat { min-width: 0; }
+.g-led-statusrij .g-pil { flex-shrink: 0; }
+.g-led-feedback {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--g-mat);
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+}
+.g-led-feedback[data-fout='true'] {
+  border: 1px solid var(--g-fout);
+  color: var(--g-tekst);
+}
+.g-led-feedback:empty {
+  display: none;
+}
+
+@media (max-width: 600px), (max-height: 500px) and (pointer: coarse) {
+  .g-app[data-scherm='huis'] :is(dialog.g-led, #tv-dialog) {
+    overflow: hidden;
+  }
+  .g-app[data-scherm='huis'] :is(.g-led, #tv-dialog) > .gl-in {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    gap: 8px;
+  }
+  .g-app[data-scherm='huis'] :is(.g-led, #tv-dialog) > .gl-in > .kop {
+    flex: none;
+  }
+  .g-app[data-scherm='huis'] :is(.g-led-inhoud, #tv-bediening) {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    align-content: start;
+    margin-inline: -4px;
+    padding: 4px;
+  }
+  .g-app[data-scherm='huis'] :is(.g-led-feedback, #tv-status, .tv-select) {
+    flex: none;
+    margin: 0;
+  }
+  .g-app[data-scherm='huis'] #tv-status:not(:empty) {
+    border-top: 1px solid var(--g-mat-rand);
+    padding-block: 8px 0;
+  }
+  .g-app[data-scherm='huis'] #tv-status:empty {
+    display: none;
+  }
+  .g-app[data-scherm='huis'] .tv-snelkoppelingen h3 {
+    grid-area: 1 / 1;
+    justify-self: start;
+  }
+  .g-app[data-scherm='huis'] .tv-snelkoppelingen details {
+    grid-area: 1 / 1 / auto / -1;
+  }
+  .g-app[data-scherm='huis'] .tv-snelkoppelingen summary {
+    width: max-content;
+    margin-inline-start: auto;
+  }
+  .g-app[data-scherm='huis'] .tv-opties {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 12px;
+  }
+}
+@container (max-width: 420px) {
+  .hb-tv .hb-body .hb-media .hb-transport { flex: 1 0 100%; justify-content: center; }
+  .hb-tv .hb-media > div:nth-child(2) { flex: 1 1 0; }
+}
+
+.tv-app-icoon[data-letter]::before { content: attr(data-letter); }

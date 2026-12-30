@@ -1,3 +1,5 @@
+import { wijsOpMeer } from './vensterhulp';
+import { gewoneTaal } from './gewonetaal';
 import type { TegelApparaat } from './tegels';
 import type { MediaDelen } from './media';
 
@@ -53,54 +55,100 @@ export function invoer(soort: string, waarde: string | number, wijzig: (s: strin
   input.addEventListener('input', () => wijzig(input.value));
   return input;
 }
-export function keuze(waarden: [string, string][], huidig: string, wijzig: (s: string) => void) {
+/** Een tijdveld dat zegt dat er nog niets staat: op een iPhone is een leeg tijdveld anders een blanco vakje. */
+export function tijd(waarde: string, wijzig: (s: string) => void) {
+  const vak = el('span', 'hb-tijd');
+  const input = invoer('time', waarde, wijzig);
+  const hint = el('span', 'hb-tijdhint', 'Kies een tijd');
+  hint.setAttribute('aria-hidden', 'true');
+  // Een half ingetypte tijd heeft nog geen waarde, maar is wel zichtbaar; dan geen hint eroverheen.
+  const werkBij = () => { vak.toggleAttribute('data-leeg', !input.value && !input.validity.badInput); };
+  for (const soort of ['input', 'change', 'blur']) input.addEventListener(soort, werkBij);
+  werkBij();
+  vak.append(input, hint);
+  return vak;
+}
+export function keuze(waarden: [string, string, string?][], huidig: string, wijzig: (s: string) => void) {
   const select = el('select');
-  for (const [id, naam] of waarden) select.add(new Option(naam, id));
+  const groepen = new Map<string, HTMLOptGroupElement>();
+  for (const [id, naam, groep] of waarden) {
+    const optie = new Option(naam, id);
+    if (!groep) {
+      select.add(optie);
+      continue;
+    }
+    let vak = groepen.get(groep);
+    if (!vak) {
+      vak = el('optgroup');
+      vak.label = groep;
+      groepen.set(groep, vak);
+      select.append(vak);
+    }
+    vak.append(optie);
+  }
   if (!waarden.some(([id]) => id === huidig)) select.add(new Option(huidig || 'Kies…', huidig));
   select.value = huidig;
   select.addEventListener('change', () => wijzig(select.value));
   return select;
 }
+export function sluitKnop(label: string, actie: () => void) {
+  const b = knop('', actie, 'hb-rond');
+  b.setAttribute('aria-label', label);
+  if (document.querySelector('.g-app[data-scherm="huis"]')) {
+    b.classList.add('hb-sluit');
+    b.append(symbool('sluit'));
+  } else b.textContent = '×';
+  return b;
+}
+
 export function dialoog(titel: string, breed = false) {
   const venster = el('dialog', 'hb hb-venster' + (breed ? ' hb-breed' : ''));
   venster.setAttribute('aria-label', titel);
   const kop = el('header', 'hb-rij');
-  const sluit = knop('×', () => venster.close(), 'hb-rond');
-  sluit.setAttribute('aria-label', 'Sluiten');
+  const sluit = sluitKnop('Sluiten', () => venster.close());
   kop.append(el('h2', '', titel), sluit);
   const inhoud = el('div', 'hb-inhoud');
   const melding = el('p', 'hb-melding');
   melding.setAttribute('role', 'status');
+  melding.dataset.meldplek = '';
   const voet = el('footer', 'hb-acties');
   venster.append(kop, inhoud, melding, voet);
+  wijsOpMeer(inhoud);
   document.querySelector('.g-app')!.append(venster);
   venster.addEventListener('close', () => venster.remove(), { once: true });
   venster.showModal();
+  // venstergeschiedenis.ts luistert hiernaar, zodat dit bestand los te gebruiken blijft.
+  venster.dispatchEvent(new Event('atlas-venster', { bubbles: true }));
   return { venster, inhoud, voet, melding, sluit };
 }
 export function fout(e: unknown) {
-  return e instanceof Error ? e.message : 'Geen verbinding met Atlas.';
+  if (!(e instanceof Error) || e.name !== 'Error') return 'Geen verbinding met Atlas.';
+  return gewoneTaal(e.message, 'Dat lukt nu niet.');
 }
 export async function api<T>(pad: string, data?: unknown, method = 'PUT'): Promise<T> {
   let r: Response;
   try {
     r = await fetch('/api/huis/' + pad, {
       cache: 'no-store',
-      redirect: 'error',
+      // Een doorverwijzing is het aanmeldscherm voor Atlas. Volg hem niet, maar herken hem wel.
+      redirect: 'manual',
       signal: AbortSignal.timeout(22000),
       ...(data === undefined
-        ? {}
+        ? method === 'DELETE' ? { method } : {}
         : { method, body: JSON.stringify(data), headers: { 'content-type': 'application/json' } }),
     });
   } catch {
-    throw new Error('Geen verbinding. Herlaad Atlas om je aanmelding te controleren.');
+    throw new Error('Geen verbinding. Controleer je netwerk en probeer opnieuw.');
   }
+  if (r.type === 'opaqueredirect' || r.status === 401)
+    throw new Error('Je bent niet meer aangemeld. Herlaad Atlas en meld je opnieuw aan.');
   const v = await r.json().catch(() => null);
   if (!r.ok || !v) throw new Error(v?.fout ?? 'Atlas reageert niet. Probeer opnieuw.');
   return v as T;
 }
 
 const paden: Record<string, string> = {
+  sluit: 'M6 6l12 12M18 6L6 18',
   meer:'M5 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2 M12 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2 M19 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2',
   film:'M12 2Q9 2 3 19Q3 22 12 21Q21 22 21 19Q15 2 12 2Z M12 10l-3 7h6z',
   temperatuur: 'M14 13.5V5a3 3 0 0 0-6 0v8.5a5 5 0 1 0 6 0z M11 17v-6 M17 6h3 M17 10h2',
